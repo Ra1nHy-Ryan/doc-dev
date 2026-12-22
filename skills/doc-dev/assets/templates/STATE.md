@@ -1,11 +1,17 @@
-# <Task ID>
-Status: active
-Revision: 1
-Current: T01
-Updated: <ISO 8601>
-## Goal and constraints
-## Current work and files
-## Last verified
-## Open issues
-## Next action
-## Required reading
+# Example task
+
+```json
+{
+  "schema": 2,
+  "task": "example-task",
+  "status": "active",
+  "phase": "explore",
+  "execution": "undecided",
+  "revision": 1,
+  "updated": "2026-12-22T10:00:00+08:00"
+}
+```
+
+Discussing an offline diary. Local-only storage is agreed. No implementation yet.
+
+Next, compare export options and clarify which attachments must be portable.

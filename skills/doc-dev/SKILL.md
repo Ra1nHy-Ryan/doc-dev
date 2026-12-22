@@ -1,27 +1,19 @@
 ---
 name: doc-dev
-description: Explicit document-driven development with durable specifications, checkpoints and post-compaction recovery. Use for $doc-dev start, resume, status, checkpoint, pause or finish, or when recovering a bound doc-dev task.
+description: Use for explicit $doc-dev start, status, checkpoint, pause, resume, phase, doctor or finish requests and recovery of an already bound doc-dev task. Develop from lightweight task documents across turns and sessions.
 ---
 
-# doc-dev · V0.1
+# doc-dev · V0.2
 
-Interpret the action after `$doc-dev` as a workflow request. Preserve the user's language and current scope. Run the helper from the original session cwd, using the absolute path to this skill's scripts/session.ps1. Never substitute another thread's ID.
+Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Use the original session cwd as project root. Run the PowerShell 7 helpers by absolute path from there. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
 
-- **start** — Read [workflow](references/workflow.md) and [documentation](references/documentation.md). Create the task docs, bind this thread, then carry out the request.
-- **resume <id>** — Read [recovery](references/recovery.md). Reconcile the named task even without chat history. Reactivate a paused task and bind after checking scope. Leave completed tasks closed unless explicitly reopened.
-- **status** — Report binding, current work, evidence, blockers and next action without changing files.
-- **checkpoint** — Follow [checkpoint](references/checkpoint.md), verify the saved revision and report it.
-- **pause** — Save a paused checkpoint, then unbind this thread.
-- **finish** — Follow [completion](references/completion.md). Close only after verification.
+- **start <goal>** — [Start and select a phase](references/workflow.md), [write the documents](references/documentation.md), save a checkpoint and bind. Carry out only the requested work.
+- **status** — Read `& "$scripts/session.ps1" status`, check the relevant evidence and report current work, blockers and next action. No writes or takeover.
+- **checkpoint** — [Save and verify](references/checkpoint.md) without pausing. Also checkpoint significant decisions, scope changes, verification results, blockers and handoffs during ordinary work.
+- **pause** — [Protect unfinished work](references/checkpoint.md), save paused status and unbind. Report the task ID, gaps and resume command.
+- **resume <id>** — [Reconcile and take over](references/recovery.md). Use the named task even without chat history.
+- **phase explore|plan|develop|auto** — Apply [phase selection](references/workflow.md) independently of lifecycle. Preserve pauses and blockers.
+- **doctor** — Run `pwsh -NoProfile -File "$scripts/doctor.ps1"` and report binding, prerequisites, loaded paths, duplicates, enabled and trust state per event. Read-only. Distinguish missing access from missing installation. Never grant trust.
+- **finish** — [Recheck acceptance and archive](references/completion.md). Leave gaps explicit.
 
-On a doc-dev recovery notification follow [recovery](references/recovery.md) before implementation. During development use [checkpoint](references/checkpoint.md) throughout. Recheck the spec at each phase boundary. Do not wait for a compaction warning.
-
-## Helper
-
-```powershell
-pwsh -NoProfile -File <skill>/scripts/session.ps1 status
-pwsh -NoProfile -File <skill>/scripts/session.ps1 bind -TaskId <id>
-pwsh -NoProfile -File <skill>/scripts/session.ps1 unbind -TaskId <id>
-```
-
-A binding is local to one cwd and thread. Use status before switching. Save and unbind the previous task first. Missing CODEX_THREAD_ID or a failed bind means manual recovery only. Report it and keep the documents usable. Do not assume the global hook is trusted from a successful bind.
+On a recovery notification read [recovery](references/recovery.md). In development follow [development](references/development.md). Apply guidance to the task's scale. The [Chinese quick guide](README.md) is for users who want examples.

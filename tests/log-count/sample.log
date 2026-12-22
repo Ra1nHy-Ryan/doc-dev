@@ -1,0 +1,6 @@
+INFO 服务启动
+ warn 缓存已满
+ERROR 请求失败
+INFO 重试
+ERRORS 无效级别
+普通消息

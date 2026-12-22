@@ -1,7 +1,7 @@
 # Decisions
-## D001 <Decision>
-Status: accepted
-- Related requirements
-- Context and rationale
-- Alternatives considered
-- Consequences and evidence
+
+## Decision and date
+
+- Scope and rationale
+- What changed and what still stands
+- Affected work and evidence to revisit

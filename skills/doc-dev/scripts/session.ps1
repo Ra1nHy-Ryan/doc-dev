@@ -10,7 +10,8 @@ $b = Get-DocBinding $root $thread
 $path = Get-DocPath $root ".doc-dev/sessions/$thread.json"
 if ($Action -eq 'status') {
     if (!$b) { 'unbound'; return }
-    $b.status = Get-DocStatus $root $b.taskId
+    $state = Get-DocState $root $b.taskId
+    foreach ($field in 'status','phase','execution','revision','legacy') { $b[$field] = $state.$field }
     $b | ConvertTo-Json -Compress
     return
 }

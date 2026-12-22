@@ -1,7 +1,7 @@
-# <Goal>
-## Requirements
-- R1 …
+# Goal
+
+## Current requirements
+
 ## Constraints and exclusions
-- …
-## Acceptance
-- AC1 …
+
+## How we will know it works
