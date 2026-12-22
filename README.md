@@ -80,7 +80,9 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2
 
 ## 作者与协作
 
+[查看贡献者名单与具体贡献](CONTRIBUTORS.md)
+
 - **[Ra1nHy-Ryan](https://github.com/Ra1nHy-Ryan)** 发起并维护项目，提出使用场景，确定工作流和版本取舍，在实际项目中试用并验收。
-- **Codex（OpenAI）** 作为 AI 编程助手，参与方案设计、PowerShell 脚本实现、回归测试、文档编写和实测复盘。
+- **[Codex](https://github.com/codex)（OpenAI）** 作为 AI 编程助手，参与方案设计、PowerShell 脚本实现、回归测试、文档编写和实测复盘。
 
 项目采用 [MIT License](LICENSE)。
