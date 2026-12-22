@@ -1,0 +1,3 @@
+# Checkpoint
+Update on a change of scope, significant decision, passing or failing verification, completion of a task, blocker, phase transition or turn handoff. For large changes first record intended files and pending verification. Save meaningful intermediate results during long tasks.
+Reconcile SPEC and PLAN first. Replace STATE with a compact snapshot (aim for under 1,000 tokens). Increment Revision. Include current task, constraints, changed files, checks and their outcomes, unresolved issues and a concrete first action for another agent. Distinguish attempted from verified. Reread the saved state. Never claim a test passed based on the plan.

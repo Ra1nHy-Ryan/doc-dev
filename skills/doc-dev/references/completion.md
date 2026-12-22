@@ -1,0 +1,2 @@
+# Finish
+Read the latest SPEC. Map every acceptance criterion to concrete implementation and current verification evidence in PLAN. Recheck constraints and regressions. Distinguish simulated, isolated and live checks. Keep unfinished tasks active or blocked with a specific next action. When all criteria pass, save STATE as completed, preserve documents in place as the archive, unbind and verify status. Report evidence, remaining limitations and location.

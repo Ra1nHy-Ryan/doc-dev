@@ -1,0 +1,4 @@
+# Start and execute
+Check session status. Use a unique short ASCII slug (letters or digits first, then letters, digits, hyphen or underscore, max 96, no Windows device names). Never overwrite an existing task. Work under docs/tasks/<id>/ relative to the original session cwd. Record any nested project root explicitly. Keep /.doc-dev/ out of version control using existing ignore rules or add a scoped rule.
+Write the goal, hard constraints and verifiable outcomes first. Split work into stable task IDs tied to acceptance IDs. Create an active checkpoint before binding. Verify status after binding. If the user requested planning only, stop at that scope.
+At phase boundaries reconcile the current spec with newer user direction, relevant decisions and remaining tests. Keep one writer per task. A new thread taking over must check for ongoing edits and should use the same cwd.
