@@ -35,13 +35,13 @@ $doc-dev resume android-diary 先核对上次的验证结果，只告诉我下�
 ```powershell
 git clone https://github.com/Ra1nHy-Ryan/doc-dev.git
 Set-Location doc-dev
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2 -CheckOnly
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1 -CheckOnly
 ```
 
-确认目标目录后执行安装。已有 V0.1 的用户请改用下方的升级命令。
+确认目标目录后执行安装。已有 V0.1 或 V0.2 的用户请改用下方的升级命令。
 
 ```powershell
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
 ```
 
 安装器会将 [Skill](skills/doc-dev/) 放到用户目录的 `skills/doc-dev/`，并把 [Hook 规则](config/hooks.example.json) 合并到 `hooks.json`。在 Codex 中审核下面的命令，只信任已确认的脚本。打开新会话，发送 `$doc-dev doctor`，确认只加载一个 Skill、两条规则均已启用且受信任。
@@ -49,7 +49,7 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2
 | 事件 | 脚本 | 何时运行 |
 |---|---|---|
 | PreCompact | [pre-compact.ps1](skills/doc-dev/scripts/pre-compact.ps1) | 自动或手动压缩前，为当前活动任务记录检查点修订号、Git 基线和指定文件的变化线索 |
-| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | 压缩后或原线程恢复时，为绑定的任务提供经过校验的上下文 |
+| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | 压缩后或原线程恢复时，提示重读安装版 Skill 和恢复指引，提供经过校验的任务上下文 |
 
 ## 项目里会留下什么
 
@@ -61,12 +61,14 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2
 
 ## 升级与回滚
 
-在克隆仓库的 `main` 分支执行以下命令。每次操作都可以先加 `-CheckOnly` 查看变更。
+在克隆仓库的 `main` 分支执行以下命令。已有克隆先运行 `git pull --ff-only --tags` 获取发布标签。每次操作都可以先加 `-CheckOnly` 查看变更。
 
 | 场景 | 命令 |
 |---|---|
-| 从 V0.1 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2` |
-| 回退至 V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.1` |
+| 从 V0.2 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.2.1` |
+| 从 V0.1 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2.1` |
+| 从 V0.2.1 回退至 V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.2` |
+| 从 V0.2.1 回退至 V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.1` |
 
 安装器按版本清单核对文件，保留无关文件和规则。遇到未识别的本机修改时先核对差异。切换版本后重新检查 Hook。V0.1 只保留 SessionStart，可用 `git show v0.1:tests/probe.mjs | node --input-type=module` 检查。
 
@@ -76,7 +78,9 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2
 
 一次 Android 项目接手中，旧检查点停在候选版验收，后续 Git 提交已记录公开预发布。Codex 找到了这段差异，只更新四份文档，并按用户要求暂停。详见[现场记录](docs/FIELD-NOTES.md)。这次实测没有触发上下文压缩，相关隔离测试见[测试说明](tests/README.md)。
 
-当前版本为 V0.2，重点是稳定使用和收集反馈。[设计决定](docs/ROADMAP.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev/PLAN.md)
+**[V0.2.1](docs/releases/v0.2.1.md)** 是 V0.2 系列的收官补丁。恢复后按阶段和操作重读指引，编写任务文档前核对规范，通过校验脚本保存检查点。原有 V0.2 任务无需转换。
+
+[设计决定](docs/ROADMAP.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev/PLAN.md)
 
 ## 作者与协作
 

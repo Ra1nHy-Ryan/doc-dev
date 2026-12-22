@@ -4,6 +4,16 @@ Check the newest user request first. After compact continue the active request. 
 
 Check session status and the named task under the original cwd. Never guess the latest folder. Read STATE and only the relevant spec, plan, evidence and project guidance. With missing or malformed data, inspect the source and reconcile before repair. Respect newer constraints, pinned phases and delivery gates.
 
+## Restore the applicable rules
+
+After a compact or resume notification, start with the installed [Skill entry](../SKILL.md) and this guide once per recovery. Do not assume earlier instructions survived compaction. If a required guide or helper cannot be read, report the missing resource before the affected action. Keep read-only requests read-only.
+
+- For exploration, planning or a phase change, consult [workflow](workflow.md). For implementation or delivery use [development](development.md).
+- Before writing task documents in any phase, read [documentation](documentation.md). For STATE, including pause and finish, read [checkpoint](checkpoint.md) and use [state.ps1](../scripts/state.ps1) with `save` and the expected revision. Never bypass the helper on failure.
+- When checking results use [verification](verification.md). When closing a task use [completion](completion.md).
+
+## Reconcile the workspace
+
 Compare actual files, Git HEAD, staged and unstaged changes, local drafts, processes and recent logs. If STATE says a test is running but a log is newer, inspect its result before restarting or claiming success. Don't repeat commits, installs or other side effects. Reopen affected checks if evidence is stale.
 
 For a pause snapshot, run the [read-only check](checkpoint.md). Compare its baseline, file digests and local changes. Reuse intact work. Inspect missing files and patches against their original baseline in isolation before restoring anything. Protect newer edits. If recovery needs a user choice, state what differs. Never apply a whole patch blindly.

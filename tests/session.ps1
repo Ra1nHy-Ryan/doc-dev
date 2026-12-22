@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $helper = (Resolve-Path "$Skill/scripts/session.ps1").Path
 $hook = (Resolve-Path "$Skill/scripts/restore-context.ps1").Path
 $preHook = (Resolve-Path "$Skill/scripts/pre-compact.ps1").Path
+$entry = (Resolve-Path "$Skill/SKILL.md").Path.Replace('\','/')
 $orig = $env:CODEX_THREAD_ID
 $dir = [IO.Directory]::CreateTempSubdirectory('doc-dev-check-').FullName
 Push-Location -LiteralPath $dir
@@ -13,6 +14,21 @@ function Test-Event([string]$Source,[string]$Thread,[string]$Expected) {
     if ($Expected) {
         $result = ($raw | ConvertFrom-Json).hookSpecificOutput
         if ($result.hookEventName -cne 'SessionStart' -or !$result.additionalContext.Contains($Expected) -or $raw.Contains('SECRET_MARKER')) { throw "Unexpected hook result $raw" }
+        $text = $result.additionalContext
+        if ($Expected -ne 'recovery incomplete') {
+            $previous = -1
+            foreach ($token in $entry,'references/recovery.md','references/documentation.md','references/checkpoint.md','scripts/state.ps1 save') {
+                $index = $text.IndexOf($token, [StringComparison]::Ordinal)
+                if ($index -le $previous) { throw "Recovery guide missing or out of order: $token" }
+                $previous = $index
+            }
+            if ($text.Contains('STATE_DATA_JSON:') -and $text.IndexOf('STATE_DATA_JSON:') -lt $previous) {
+                throw 'Task content preceded the recovery rules'
+            }
+            if ($text.Contains('STATE_DATA_JSON:') -and [Text.Encoding]::UTF8.GetByteCount($text) -gt 3200) {
+                throw 'Injected STATE beyond the byte budget'
+            }
+        }
     } elseif ($raw) { throw "Expected silence, got $raw" }
     "PASS $Source $Thread [$Expected]"
 }
@@ -95,6 +111,17 @@ SECRET_MARKER" }
     if ((Get-Content -LiteralPath $state -Raw) -cne $original) { throw 'PreCompact modified STATE' }
     Test-Event compact 'thread-v2' 'V2_STATE_MARKER'
     Test-Event resume 'thread-v2' 'Check the current request'
+    # A workspace-local decoy must not redirect the recovery entry point.
+    Set-Content -LiteralPath SKILL.md -Value 'SECRET_MARKER'
+    Set-Content -LiteralPath docs/tasks/demo/SPEC.md -Value '# Scope'
+    Move-Item -LiteralPath docs/tasks/demo/absent.md -Destination docs/tasks/demo/PLAN.md
+    foreach ($phase in 'plan','develop') {
+        Set-Content -LiteralPath $state (New-TestState 'active' ('中文检查点' * 100) $phase)
+        Test-Event compact 'thread-v2' "Phase: $phase"
+        Test-Event resume 'thread-v2' '中文检查点'
+    }
+    Remove-Item -LiteralPath docs/tasks/demo/SPEC.md
+    Set-Content -LiteralPath $state -Value $original -NoNewline
     Set-Content -LiteralPath $runtime '{'
     Test-Event compact 'thread-v2' 'Pre-compaction record unavailable or invalid'
     Set-Content -LiteralPath $state (New-TestState 'active' ('SECRET_MARKER' * 500))

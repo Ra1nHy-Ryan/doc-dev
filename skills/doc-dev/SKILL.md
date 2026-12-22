@@ -3,7 +3,7 @@ name: doc-dev
 description: Use for explicit $doc-dev start, status, checkpoint, pause, resume, phase, doctor or finish requests and recovery of an already bound doc-dev task. Develop from lightweight task documents across turns and sessions.
 ---
 
-# doc-dev · V0.2
+# doc-dev · V0.2.1
 
 Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Use the original session cwd as project root. Run the PowerShell 7 helpers by absolute path from there. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
 
@@ -16,4 +16,8 @@ Treat the text after `$doc-dev` as a chat request. Keep the user's language, sco
 - **doctor** — Run `pwsh -NoProfile -File "$scripts/doctor.ps1"` and report binding, prerequisites, loaded paths, duplicates, enabled and trust state per event. Read-only. Distinguish missing access from missing installation. Never grant trust.
 - **finish** — [Recheck acceptance and archive](references/completion.md). Leave gaps explicit.
 
-On a recovery notification read [recovery](references/recovery.md). In development follow [development](references/development.md). Apply guidance to the task's scale. The [Chinese quick guide](README.md) is for users who want examples.
+On a recovery notification, reread this entry and then [recovery](references/recovery.md) before resuming work. Resolve the guides and scripts relative to this installed Skill. Select only the guidance relevant to the current phase and action. For development use [development](references/development.md).
+
+Before writing any task document, read [documentation](references/documentation.md). For every STATE creation or update, follow [checkpoint](references/checkpoint.md) and use `scripts/state.ps1 save`. If validation fails, reconcile and retry through the helper. Never edit STATE in place.
+
+The [Chinese quick guide](README.md) is for users who want examples.

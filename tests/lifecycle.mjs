@@ -139,15 +139,28 @@ function modelMessages(request) {
   }));
 }
 
-function assertRecovery(request, source) {
+function assertRecovery(request, source, skillPath) {
   const messages = modelMessages(request);
   const recovery = messages.filter((message) => message.text.includes(marker));
   assert.equal(recovery.length, 1, `Expected one recovery message after ${source}`);
   assert.equal(recovery[0].role, 'developer');
-  assert.ok(recovery[0].text.includes(`Source: ${source}. Task directory: docs/tasks/test`));
-  assert.ok(recovery[0].text.includes('CHECKPOINT_BODY'));
-  assert.ok(!recovery[0].text.includes('LOG_BODY_NOT_FOR_INJECTION'));
-  return recovery[0].text;
+  const { text } = recovery[0];
+  assert.ok(text.includes(`Source: ${source}. Task directory: docs/tasks/test`));
+  const stateOffset = text.indexOf('STATE_DATA_JSON:');
+  assert.ok(stateOffset >= 0 && text.slice(stateOffset).includes('CHECKPOINT_BODY'), 'Missing STATE data');
+  const instructions = text.slice(0, stateOffset);
+  for (const path of [
+    skillPath.replaceAll('\\', '/'),
+    'references/recovery.md',
+    'references/documentation.md',
+    'references/checkpoint.md',
+    'scripts/state.ps1 save',
+  ]) {
+    assert.ok(instructions.includes(path), `Missing ${path} in recovery instructions after ${source}`);
+  }
+  assert.ok(!text.includes('LOG_BODY_NOT_FOR_INJECTION'));
+  assert.ok(!text.includes('Treat the text after `$doc-dev` as a chat request.'), 'Hook embedded the skill body');
+  return text;
 }
 
 async function observeHookTrust(app, cwd, hooksPath, expectedHooks, configPath) {
@@ -182,10 +195,12 @@ async function observeHookTrust(app, cwd, hooksPath, expectedHooks, configPath) 
   assert.deepEqual(runnableHooks.map((item) => item.key).sort(), hooks.map((item) => item.key).sort());
 }
 
-async function startTurn(app, threadId, text) {
+async function startTurn(app, threadId, text, skillPath) {
+  const input = [{ type: 'text', text, text_elements: [] }];
+  if (skillPath) input.push({ type: 'skill', name: 'doc-dev', path: skillPath });
   const { turn } = await app.request('turn/start', {
     threadId,
-    input: [{ type: 'text', text, text_elements: [] }],
+    input,
   });
   const { params } = await app.wait((message) =>
     message.method === 'turn/completed' && message.params.threadId === threadId &&
@@ -200,6 +215,7 @@ async function main(root) {
   const configPath = join(codexHome, 'config.toml');
   const hooksPath = join(codexHome, 'hooks.json');
   const tempSkill = join(codexHome, 'skills', 'doc-dev');
+  const skillPath = join(tempSkill, 'SKILL.md');
   const scripts = join(tempSkill, 'scripts');
   const taskDir = join(cwd, 'docs', 'tasks', 'test');
   await mkdir(taskDir, { recursive: true });
@@ -286,9 +302,15 @@ shell_snapshot = false
       const { thread } = await app.request('thread/start', { cwd });
       assert.match(thread.id, /^[a-f0-9-]{36}$/);
       mock.expected.push({ label, output: 'Seed reply.' });
-      await startTurn(app, thread.id, 'Remember this seed.');
+      await startTurn(app, thread.id, '$doc-dev resume test', skillPath);
       const { request } = mock.requests.at(-1);
-      assert.ok(modelMessages(request).every((message) => !message.text.includes(marker)));
+      const messages = modelMessages(request);
+      assert.ok(
+        messages.some(({ role, text }) =>
+          role === 'user' && text.includes('Treat the text after `$doc-dev` as a chat request.')),
+        'Explicit invocation did not load the doc-dev skill body',
+      );
+      assert.ok(messages.every((message) => !message.text.includes(marker)));
       await assert.rejects(access(runtimeFile(thread.id)), { code: 'ENOENT' });
       run('pwsh', [
         '-NoLogo', '-NoProfile', '-NonInteractive', '-File', join(scripts, 'session.ps1'),
@@ -316,7 +338,7 @@ shell_snapshot = false
       message.text.includes(compactPrompt)));
     mock.expected.push({ label: 'after manual compact', output: 'Manual continuation.' });
     await startTurn(app, threadId, 'Continue after the checkpoint.');
-    const recovered = assertRecovery(mock.requests.at(-1).request, 'compact');
+    const recovered = assertRecovery(mock.requests.at(-1).request, 'compact', skillPath);
     assert.ok(recovered.includes('Watched files changed during compaction: verification.log'));
     console.log('PASS manual compact: next turn request contains doc-dev developer context');
 
@@ -336,7 +358,7 @@ shell_snapshot = false
     const [trigger, summary, continuation] = mock.requests.slice(-3).map(({ request }) => request);
     assert.ok(modelMessages(trigger).every((message) => !message.text.includes(marker)));
     assert.ok(modelMessages(summary).some((message) => message.text.includes(compactPrompt)));
-    assertRecovery(continuation, 'compact');
+    assertRecovery(continuation, 'compact', skillPath);
     console.log('PASS automatic compact: same turn continuation contains doc-dev developer context');
 
     threadId = await seed('resume seed');
@@ -347,7 +369,7 @@ shell_snapshot = false
     assert.equal(thread.id, threadId);
     mock.expected.push({ label: 'after resume', output: 'Resumed reply.' });
     await startTurn(app, threadId, 'Continue after reopening.');
-    assertRecovery(mock.requests.at(-1).request, 'resume');
+    assertRecovery(mock.requests.at(-1).request, 'resume', skillPath);
     console.log('PASS resume: first request after app-server restart contains doc-dev developer context');
 
     assert.equal(await app.close(), 0, 'Resumed app server failed to shut down cleanly');
