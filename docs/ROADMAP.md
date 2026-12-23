@@ -2,7 +2,7 @@
 
 V0.2 系列以 [V0.2.1](releases/v0.2.1.md) 收官。补丁让压缩后的恢复提示明确指向安装版 Skill 和文档规范。当前以稳定使用和收集反馈为主，暂不启动 V0.3。[首次实测](reviews/2026-12-22-android-diary-v02.md)记录了旧任务接手、按需升级和暂停结果。后续观察项用于记录证据，不作为新版本排期。
 
-[V0.2 规格](tasks/002-doc-dev-v02/SPEC.md) · [实施与验收](tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](tasks/001-doc-dev/STATE.md)
+[V0.2 规格](tasks/002-doc-dev-v02/SPEC.md) · [实施与验收](tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](tasks/001-doc-dev-v01/STATE.md)
 
 ## 已确认的设计决定
 

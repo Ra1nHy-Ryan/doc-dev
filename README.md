@@ -1,5 +1,7 @@
 # doc-dev
 
+**简体中文** · [English](README.en.md)
+
 **让 Codex 换个会话，也能接着上次的进度开发。**
 
 doc-dev 是一个显式调用的 Codex Skill。它把已确认的需求、验证结果和下一步写进项目目录。恢复时，Codex 会对照 Git、工作区和最新指令，先弄清楚上次停在哪里、哪些事情已经做过，再继续工作。
@@ -80,7 +82,7 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
 
 **[V0.2.1](docs/releases/v0.2.1.md)** 是 V0.2 系列的收官补丁。恢复后按阶段和操作重读指引，编写任务文档前核对规范，通过校验脚本保存检查点。原有 V0.2 任务无需转换。
 
-[设计决定](docs/ROADMAP.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev/PLAN.md)
+[设计决定](docs/ROADMAP.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev-v01/PLAN.md)
 
 ## 作者与协作
 
