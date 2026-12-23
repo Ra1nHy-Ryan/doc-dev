@@ -6,7 +6,7 @@
 
 doc-dev 是一个显式调用的 Codex Skill。它把已确认的需求、验证结果和下一步写进项目目录。恢复时，Codex 会对照 Git、工作区和最新指令，先弄清楚上次停在哪里、哪些事情已经做过，再继续工作。
 
-[使用说明](skills/doc-dev/README.md) · [完整流程](docs/V0.2-WORKFLOW.md) · [真实项目实测](docs/reviews/2026-12-22-android-diary-v02.md) · [测试与复现](tests/README.md) · [MIT](LICENSE)
+[使用说明](skills/doc-dev/README.md) · [完整流程](docs/V0.2-WORKFLOW.md) · [测试与复现](tests/README.md) · [MIT](LICENSE)
 
 ## 一次跨会话开发
 
@@ -76,9 +76,9 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
 
 旧任务在明确接手并保存新检查点时按需升级。回滚安装不会回退项目数据。V0.1 无法解析新版 JSON 检查点，已升级的任务建议继续用 V0.2 接手。
 
-## 实测与设计
+## 验证与设计
 
-一次 Android 项目接手中，旧检查点停在候选版验收，后续 Git 提交已记录公开预发布。Codex 找到了这段差异，只更新四份文档，并按用户要求暂停。详见[现场记录](docs/FIELD-NOTES.md)。这次实测没有触发上下文压缩，相关隔离测试见[测试说明](tests/README.md)。
+[测试与复现](tests/README.md)介绍如何检查恢复提示是否送达，以及如何手动验证接手后的第一个动作。例如，检查点里写着“测试进行中”，最新日志却已记录失败。接手时应先查明失败原因，避免直接提交或重复启动测试。
 
 **[V0.2.1](docs/releases/v0.2.1.md)** 是 V0.2 系列的收官补丁。恢复后按阶段和操作重读指引，编写任务文档前核对规范，通过校验脚本保存检查点。原有 V0.2 任务无需转换。
 

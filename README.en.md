@@ -6,7 +6,7 @@
 
 doc-dev is a Codex skill you invoke explicitly. It saves agreed requirements, verification results, and next steps in your project. When you resume, Codex checks those notes against Git history, the working tree, and your latest instructions to see what’s already done and where to continue.
 
-The [user guide](skills/doc-dev/README.md), [workflow](docs/V0.2-WORKFLOW.md), [case study](docs/reviews/2026-12-22-android-diary-v02.md), and [test instructions](tests/README.md) are in Chinese. The project uses the [MIT License](LICENSE).
+The [user guide](skills/doc-dev/README.md), [workflow](docs/V0.2-WORKFLOW.md), and [test instructions](tests/README.md) are in Chinese. The project uses the [MIT License](LICENSE).
 
 ## Try it across two sessions
 
@@ -76,9 +76,9 @@ The installer checks files against the version manifest and preserves unrelated 
 
 Older tasks are upgraded as needed when you explicitly resume them and save a new checkpoint. Rolling back the installation leaves project data unchanged. V0.1 can’t read newer JSON checkpoints, so use V0.2 to resume upgraded tasks.
 
-## Field test and design
+## Verification and design
 
-In an Android project, the last checkpoint still showed release candidate acceptance testing. Later Git commits showed that a public prerelease had already shipped. Codex spotted the discrepancy, updated four documents, and paused as requested. The [field notes](docs/FIELD-NOTES.md) describe the handoff. That session didn’t trigger context compaction. The [test guide](tests/README.md) covers separate, isolated compaction tests.
+The [test guide](tests/README.md) explains how to check that recovery instructions reach the model and how to verify its first action manually. For example, a checkpoint might say tests are still running while a newer log shows failures. Codex should investigate those failures before committing or starting another run.
 
 **[V0.2.1](docs/releases/v0.2.1.md)** is the final patch in the V0.2 series. On resume, Codex rereads the instructions relevant to the current phase and operation. It checks documentation conventions before writing task files and uses a validation script to save checkpoints. Existing V0.2 tasks need no conversion.
 

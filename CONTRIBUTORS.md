@@ -6,4 +6,4 @@
 
 ## [Codex](https://github.com/codex) · OpenAI 的 AI 编程助手
 
-参与设计检查点和恢复流程，编写[状态校验与保存脚本](skills/doc-dev/scripts/state.ps1)、[暂停快照](skills/doc-dev/scripts/snapshot.ps1)和压缩前后的 [Hook 脚本](skills/doc-dev/scripts/)。参与[隔离测试与回滚验证](tests/README.md)，整理[使用说明](skills/doc-dev/README.md)与[真实项目复盘](docs/reviews/2026-12-22-android-diary-v02.md)。
+参与设计检查点和恢复流程，编写[状态校验与保存脚本](skills/doc-dev/scripts/state.ps1)、[暂停快照](skills/doc-dev/scripts/snapshot.ps1)和压缩前后的 [Hook 脚本](skills/doc-dev/scripts/)。参与[隔离测试与回滚验证](tests/README.md)，整理[使用说明](skills/doc-dev/README.md)和真实项目中的回归场景。
