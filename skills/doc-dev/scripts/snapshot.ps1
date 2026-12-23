@@ -4,7 +4,7 @@ param(
     [string[]]$Path,
     [string]$SnapshotId
 )
-. "$PSScriptRoot/git.ps1"
+. "$PSScriptRoot/git-common.ps1"
 
 $snapshotFileLimit = 8MB
 $snapshotSizeLimit = 16MB

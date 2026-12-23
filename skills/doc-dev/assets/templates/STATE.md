@@ -1,9 +1,9 @@
-# Example task
+# Paper Shelf · Import books
 
 ```json
 {
   "schema": 2,
-  "task": "example-task",
+  "task": "shelf-import",
   "status": "active",
   "phase": "explore",
   "execution": "undecided",
@@ -12,6 +12,6 @@
 }
 ```
 
-Discussing an offline diary. Local-only storage is agreed. No implementation yet.
+Paper Shelf is an offline catalog. CSV import is agreed. No implementation yet.
 
-Next, compare export options and clarify which attachments must be portable.
+Next, decide how to handle duplicate ISBNs and preserve existing notes.

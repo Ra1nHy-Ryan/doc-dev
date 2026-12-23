@@ -2,6 +2,7 @@ param([string]$Skill = "$PSScriptRoot/../skills/doc-dev", [switch]$CheckJunction
 $ErrorActionPreference = 'Stop'
 $stateTool = (Resolve-Path -LiteralPath "$Skill/scripts/state.ps1").Path
 $sessionTool = (Resolve-Path -LiteralPath "$Skill/scripts/session.ps1").Path
+$gitTool = (Resolve-Path -LiteralPath "$Skill/scripts/git.ps1").Path
 $root = [IO.Directory]::CreateTempSubdirectory('doc-dev-state-').FullName
 $originalThread = $env:CODEX_THREAD_ID
 Push-Location -LiteralPath $root
@@ -92,6 +93,41 @@ try {
     }
     'PASS strict JSON, UTF-8 body, size limit, failed-write preservation and task paths'
 
+    # Rehearse the finish protocol with an actual Git failure, then a lost save.
+    $repo = & $gitTool ensure | ConvertFrom-Json
+    Assert-True ($repo.root -eq $root) 'Expected an isolated worktree'
+    git config --local user.name Fixture
+    git config --local user.email fixture@example.invalid
+    git config --local commit.gpgsign false
+    $null = & $sessionTool bind -TaskId demo
+    $delivery = @('docs/tasks/demo/SPEC.md','docs/tasks/demo/PLAN.md',$path)
+    $indexLock = New-Item -ItemType File -Path .git/index.lock
+    try {
+        $null = & $gitTool commit -Message 'Deliver demo' -Path $delivery
+        throw 'Expected the delivery to fail'
+    } catch {
+        if ($_.Exception.Message -notmatch 'index\.lock') { throw }
+    } finally { Remove-Item -LiteralPath $indexLock.FullName }
+    Write-Candidate 'demo' 7 'blocked' 'develop'
+    Add-Content -LiteralPath candidate.md -Value 'Delivery failed. Check history and retry after the lock is released.'
+    $null = & $stateTool save -TaskId demo -CandidatePath candidate.md -ExpectedRevision 6
+    $pending = & $sessionTool status | ConvertFrom-Json
+    Assert-True ($pending.taskId -eq 'demo' -and $pending.status -eq 'blocked') 'Lost pending delivery'
+    Assert-True (!(& $gitTool probe | ConvertFrom-Json).head) 'Unexpected delivery before retry'
+    $commit = & $gitTool commit -Message 'Deliver demo' -Path $delivery | ConvertFrom-Json
+    Assert-True ($commit.result -eq 'committed' -and $commit.head -eq (git rev-parse HEAD)) 'Unverified delivery'
+    Write-Candidate 'demo' 8 'completed' 'develop'
+    Add-Content -LiteralPath candidate.md -Value "Delivered $($commit.head)"
+    Assert-Rejected { & $stateTool save -TaskId demo -CandidatePath candidate.md -ExpectedRevision 7 -ExpectedContentHash 'stale' } 'Accepted stale completion'
+    Assert-True ((& $sessionTool status | ConvertFrom-Json).status -eq 'blocked') 'Lost binding during completion'
+    $retry = & $gitTool commit -Message 'Deliver demo' -Path $delivery | ConvertFrom-Json
+    Assert-True ($retry.result -eq 'no-changes' -and $retry.head -eq $commit.head) 'Repeated delivery'
+    $saved = & $stateTool save -TaskId demo -CandidatePath candidate.md -ExpectedRevision 7 | ConvertFrom-Json
+    Assert-True ($saved.status -eq 'completed' -and (git rev-list --count HEAD) -eq 1) 'Completion failed'
+    $null = & $sessionTool unbind -TaskId demo
+    Assert-True ((& $sessionTool status) -eq 'unbound') 'Completed task still bound'
+    'PASS failed delivery, retry, completion conflict and unbind'
+
     $null = New-Item -ItemType Directory -Path docs/tasks/legacy
     Set-Content -LiteralPath docs/tasks/legacy/SPEC.md -Value 'Requirements'
     Set-Content -LiteralPath docs/tasks/legacy/PLAN.md -Value 'Plan'
@@ -121,6 +157,6 @@ try {
     $resolved = (Resolve-Path -LiteralPath $root).ProviderPath
     if ($resolved -eq $root -and (Split-Path -Leaf $root) -like 'doc-dev-state-*' -and
         (Split-Path -Parent $root) -eq [IO.Path]::GetTempPath().TrimEnd('\','/')) {
-        Remove-Item -LiteralPath $root -Recurse
+        Remove-Item -LiteralPath $root -Recurse -Force
     }
 }

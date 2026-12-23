@@ -8,9 +8,9 @@ Check session status and the named task under the original cwd. Never guess the 
 
 After a compact or resume notification, start with the installed [Skill entry](../SKILL.md) and this guide once per recovery. Do not assume earlier instructions survived compaction. If a required guide or helper cannot be read, report the missing resource before the affected action. Keep read-only requests read-only.
 
-- For exploration, planning or a phase change, consult [workflow](workflow.md). For implementation or delivery use [development](development.md).
+- For exploration, planning or a phase change, consult [workflow](workflow.md). For implementation or delivery use [development](development.md#milestone-work).
 - Before writing task documents in any phase, read [documentation](documentation.md). For STATE, including pause and finish, read [checkpoint](checkpoint.md) and use [state.ps1](../scripts/state.ps1) with `save` and the expected revision. Never bypass the helper on failure.
-- When checking results use [verification](verification.md). When closing a task use [completion](completion.md).
+- When checking results use [verification](development.md#verification). When closing a task use [finish](development.md#finish).
 
 ## Reconcile the workspace
 

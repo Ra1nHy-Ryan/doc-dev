@@ -1,6 +1,6 @@
 # Saving a checkpoint
 
-Reconcile changed requirements and evidence first. Keep only the latest snapshot in STATE. Include current work, constraints, open issues and a concrete first action. Mention where to check unfinished tests. Optional lines like `- Watch: build/test.log` identify project-relative files for PreCompact. Include no sensitive paths. Checkpoint after significant progress or failures without waiting for a context warning.
+Reconcile changed requirements and evidence first. Checkpoint after significant progress or failures without waiting for a context warning.
 
 Use an unused candidate path in the local ignored .doc-dev directory or a private temporary directory. Never edit the target in place. Write UTF-8. Use [the format](documentation.md). Set revision to the last read revision plus one and use the current time. For example, in PowerShell 7 with the absolute scripts directory, selected task ID and candidate file:
 
@@ -19,7 +19,7 @@ Respect a stop request immediately. Check the last verified commit, working tree
 Select only reviewed non-sensitive files. For example:
 
 ```powershell
-& "$scripts/snapshot.ps1" save -TaskId $id -Path @('src/editor.ts','build/draft.ts')
+& "$scripts/snapshot.ps1" save -TaskId $id -Path @('src/import.ts','build/error-report-draft.ts')
 & "$scripts/snapshot.ps1" check -TaskId $id -SnapshotId $snapshotId
 ```
 

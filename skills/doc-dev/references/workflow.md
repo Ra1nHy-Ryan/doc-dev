@@ -1,6 +1,6 @@
 # Starting and steering a task
 
-Check project instructions, existing tasks and `& "$scripts/session.ps1" status`. Save and unbind the previous task before an intentional switch. One writer per task. Choose an unused ASCII slug (1–96 letters, digits, hyphens or underscores, starting alphanumeric, no Windows device names). Work under `docs/tasks/<id>/` at the original cwd. Resolve uncertain project boundaries before initializing Git. Follow [development](development.md) for repository setup.
+Check project instructions, existing tasks and `& "$scripts/session.ps1" status`. Save and unbind the previous task before an intentional switch. One writer per task. Choose an unused ASCII slug (1–96 letters, digits, hyphens or underscores, starting alphanumeric, no Windows device names). Work under `docs/tasks/<id>/` at the original cwd. Follow [repository setup](development.md#repository-setup).
 
 Default to automatic selection. Compare ideas in explore, organize requirements and milestones in plan, implement and verify in develop. A clear fix can start in develop. Discussion alone doesn't authorize implementation. Reconsider the phase when intent changes. With an explicit phase pin, note the user's choice in the STATE body and honor it across handoffs until changed or cleared with **phase auto**. Clear that note on auto and infer the phase again. Leave lifecycle and delivery cadence independent. If unbound, identify the task first. A phase change never reactivates paused, blocked or completed work.
 

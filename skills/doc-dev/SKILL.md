@@ -14,7 +14,7 @@ Treat the text after `$doc-dev` as a chat request. Keep the user's language, sco
 - **resume <id>** — [Reconcile and take over](references/recovery.md). Use the named task even without chat history.
 - **phase explore|plan|develop|auto** — Apply [phase selection](references/workflow.md) independently of lifecycle. Preserve pauses and blockers.
 - **doctor** — Run `pwsh -NoProfile -File "$scripts/doctor.ps1"` and report binding, prerequisites, loaded paths, duplicates, enabled and trust state per event. Read-only. Distinguish missing access from missing installation. Never grant trust.
-- **finish** — [Recheck acceptance and archive](references/completion.md). Leave gaps explicit.
+- **finish** — [Verify acceptance, confirm delivery, and archive](references/development.md#finish). Report any remaining gaps.
 
 On a recovery notification, reread this entry and then [recovery](references/recovery.md) before resuming work. Resolve the guides and scripts relative to this installed Skill. Select only the guidance relevant to the current phase and action. For development use [development](references/development.md).
 

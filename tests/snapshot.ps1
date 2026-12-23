@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $skillScripts = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../skills/doc-dev/scripts')).ProviderPath
 $gitHelper = Join-Path $skillScripts 'git.ps1'
 $snapshotHelper = Join-Path $skillScripts 'snapshot.ps1'
-. $gitHelper
+. (Join-Path $skillScripts 'hook-common.ps1')
 
 function Assert-Test($Condition, [string]$Message) {
     if (!$Condition) { throw $Message }
@@ -26,9 +26,11 @@ Push-Location -LiteralPath $testRoot
 try {
     $found = & $gitHelper probe | ConvertFrom-Json
     Assert-Test ($null -eq $found.root) 'Probe must leave a fresh directory without a repository.'
+    Assert-Test ($null -eq (Get-DocHookHead $testRoot)) 'Hook probe must omit Git evidence outside a repository.'
     Assert-Test (!(Test-Path -LiteralPath '.git')) 'Probe must be read-only.'
     $first = & $gitHelper ensure | ConvertFrom-Json
     Assert-Test ($first.root -eq $testRoot -and !$first.head) 'Ensure must initialize the intended worktree.'
+    Assert-Test ((Get-DocHookHead $testRoot) -ceq 'unborn') 'Hook probe must recognize a repository before its first commit.'
     $null = Invoke-DocGit $testRoot @('config','user.name','Fixture')
     $null = Invoke-DocGit $testRoot @('config','user.email','fixture@example.invalid')
     $null = Invoke-DocGit $testRoot @('config','commit.gpgsign','false')
@@ -53,6 +55,19 @@ try {
 
     $base = & $gitHelper commit -Message 'Fixture baseline' -Path @('.gitignore','project/diagram.bin','project/delete.txt','project/change.txt') | ConvertFrom-Json
     Assert-Test ($base.result -eq 'committed' -and $base.head) 'Expected an initial commit excluding the already staged file.'
+    Assert-Test ((Get-DocHookHead (Join-Path $testRoot 'project')) -ceq $base.head) 'Hook probe must resolve HEAD from a worktree subdirectory.'
+    $headPath = Join-Path $testRoot '.git/HEAD'
+    $headContents = [IO.File]::ReadAllBytes($headPath)
+    try {
+        # A detached HEAD with a valid-looking ID can still reference a missing object.
+        $missingCommit = '1' * $base.head.Length
+        [IO.File]::WriteAllText($headPath, "$missingCommit`n")
+        Assert-Test ((Get-DocGitRoot $testRoot) -eq $testRoot) 'Invalid HEAD fixture must still be recognized as a worktree.'
+        Assert-Rejected { & $gitHelper probe } 'Cannot determine the Git HEAD|git rev-parse failed'
+        Assert-Test ($null -eq (Get-DocHookHead $testRoot)) 'Hook probe must omit invalid HEAD rather than report an unborn branch.'
+    } finally {
+        [IO.File]::WriteAllBytes($headPath, $headContents)
+    }
     $baselineFiles = (Invoke-DocGit $testRoot @('ls-tree','--name-only','-r','HEAD')).stdout
     Assert-Test ($baselineFiles -notmatch 'unrelated') 'The unrelated staged file entered the commit.'
     Assert-Test ((Invoke-DocGit $testRoot @('diff','--cached','--name-only')).stdout.Trim() -ceq 'unrelated.txt') 'Unrelated staged content was changed.'

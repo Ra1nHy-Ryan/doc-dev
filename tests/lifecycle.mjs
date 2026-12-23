@@ -1,5 +1,5 @@
 // Run with node tests/lifecycle.mjs. The candidate and trust settings live under a temporary home.
-// Uses Codex CLI 0.172.0, PowerShell 7, and Node.js with no npm dependencies.
+// Uses a tested Codex CLI version, PowerShell 7, and Node.js with no npm dependencies.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -253,7 +253,8 @@ async function main(root) {
   const options = { cwd, env };
   let app;
   try {
-    assert.equal(run('codex', ['--version'], options), 'codex-cli 0.172.0');
+    const cli = run('codex', ['--version'], options);
+    assert.ok(['codex-cli 0.172.0', 'codex-cli 0.179.0'].includes(cli), `Untested CLI version: ${cli}`);
     await writeFile(configPath, `model = "gpt-5.4"
 model_provider = "lifecycle"
 model_context_window = 200000

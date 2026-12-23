@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/doctor-hooks.ps1"
 $root = (Get-Location).ProviderPath
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $dir = [IO.Path]::GetFullPath((Join-Path $codexHome 'skills/doc-dev'))
@@ -63,21 +64,20 @@ try {
         $report.issues += 'Expected one enabled doc-dev in the user skill directory'
     }
     $registered = @($hooks.data.hooks | Where-Object { $_.command -match '[/\\]doc-dev[/\\]' })
-    if ($registered.Count -ne 2) { $report.issues += "Expected two doc-dev handlers, found $($registered.Count)" }
-    foreach ($spec in @(
-        @('sessionStart','restore-context.ps1','^(compact|resume)$'),
-        @('preCompact','pre-compact.ps1','^(auto|manual)$')
-    )) {
-        $event,$file,$pattern = $spec
-        $path = (Join-Path $dir "scripts/$file").Replace('\','/')
-        $command = 'pwsh -NoLogo -NoProfile -NonInteractive -File "' + $path + '"'
+    $specs = @(Get-DocDoctorHookRules $dir)
+    if ($registered.Count -ne $specs.Count) {
+        $report.issues += "Expected $($specs.Count) doc-dev handlers, found $($registered.Count)"
+    }
+    foreach ($spec in $specs) {
+        $event = $spec.eventName
         $items = @($registered | Where-Object eventName -eq $event)
         $report.hooks += @($items | Select-Object eventName, enabled, trustStatus, matcher, command)
         if ($items.Count -ne 1) { $report.issues += "$event missing or duplicated"; continue }
         $item = $items[0]
-        if (!$item.enabled -or $item.matcher -cne $pattern -or $item.command -cne $command -or
-            $item.async -or $item.timeoutSec -ne 10 -or !(Test-Path -LiteralPath $path -PathType Leaf) -or
-            ($event -eq 'sessionStart' -and $item.additionalContextLimit -ne 1200)) {
+        if (!$item.enabled -or $item.matcher -cne $spec.matcher -or $item.command -cne $spec.command -or
+            [bool]$item.async -ne $spec.async -or $item.timeoutSec -ne $spec.timeoutSec -or
+            !(Test-Path -LiteralPath $spec.scriptPath -PathType Leaf) -or
+            ($null -ne $spec.additionalContextLimit -and $item.additionalContextLimit -ne $spec.additionalContextLimit)) {
             $report.issues += "$event disabled or unexpected configuration"
         }
         if ($item.trustStatus -notin 'trusted','managed') { $report.issues += "$event requires user review" }

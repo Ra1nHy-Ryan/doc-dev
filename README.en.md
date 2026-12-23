@@ -13,20 +13,20 @@ The [user guide](skills/doc-dev/README.md), [workflow](docs/WORKFLOW.md), and [t
 Open Codex in your project root. Send these messages one at a time, reviewing each reply before continuing.
 
 ```text
-$doc-dev start I want to build an offline diary app. Let's discuss storage options first. Don't write any code yet.
+$doc-dev start I want to import books into Paper Shelf, an offline catalog. Let's discuss import options first. Don't write any code yet.
 
-Let's use local files. Make a plan, implement the import feature, then stop so I can try it.
+Let's use CSV. Make a plan, implement a preview of the column mapping, then stop so I can try it.
 
 $doc-dev pause
 ```
 
-The next day, open a new session in the same directory. Replace `android-diary` with the task ID Codex gave you.
+The next day, open a new session in the same directory. Replace `shelf-import` with the task ID Codex gave you.
 
 ```text
-$doc-dev resume android-diary Check the previous verification results. Tell me only the next step and keep the task paused.
+$doc-dev resume shelf-import Check the previous verification results. Tell me only the next step and keep the task paused.
 ```
 
-When you’re ready, send `$doc-dev resume android-diary` with your feedback. If you forget the ID, ask Codex to list the tasks under `docs/tasks/`. The [quick reference](skills/doc-dev/README.md#八个操作速查) covers all eight operations.
+When you’re ready, send `$doc-dev resume shelf-import` with your feedback. If you forget the ID, ask Codex to list the tasks under `docs/tasks/`. The [quick reference](skills/doc-dev/README.md#八个操作速查) covers all eight operations.
 
 ## Install
 
@@ -59,7 +59,7 @@ The installer copies the [skill](skills/doc-dev/) to `skills/doc-dev/` under you
 - **Delivery** for a new standalone project includes initializing a local Git repository and committing verified milestones. Existing projects follow their own conventions. By default, doc-dev doesn’t push commits.
 - **Pausing** can save patches for uncommitted changes and copies of necessary files. Session bindings, compaction data, and snapshots stay in the local `.doc-dev/` directory. Keep it out of Git. On resume, Codex compares changes first to protect later edits.
 
-Checkpoint contents may enter the model’s context. Keep secrets, private diary entries, and sensitive logs out of checkpoints. Pause snapshots cover only selected local files. Keep independent backups.
+Checkpoint contents may enter the model’s context. Keep secrets, personal data, and sensitive logs out of checkpoints. Pause snapshots cover only selected local files. Keep independent backups.
 
 ## Upgrade or roll back
 

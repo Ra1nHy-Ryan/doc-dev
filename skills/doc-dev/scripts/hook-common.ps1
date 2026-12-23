@@ -1,4 +1,4 @@
-. "$PSScriptRoot/common.ps1"
+. "$PSScriptRoot/git-common.ps1"
 
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -18,13 +18,9 @@ function Read-DocHookEvent([string]$Name) {
 
 function Get-DocHookHead([string]$Root) {
     try {
-        $top = & git -C $Root rev-parse --show-toplevel 2>$null
-        if ($LASTEXITCODE -ne 0 -or $top -isnot [string]) { return }
-        $hash = & git -C $Root rev-parse --verify HEAD 2>$null
-        if ($LASTEXITCODE -eq 0 -and $hash -is [string] -and $hash -cmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z') {
-            return $hash
-        }
-        # An existing repository before its first commit is distinct from no Git evidence.
+        if (!(Get-DocGitRoot $Root)) { return }
+        $head = Get-DocGitHead $Root
+        if ($head) { return $head }
         return 'unborn'
     } catch { return }
 }
