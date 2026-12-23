@@ -2,7 +2,7 @@
 
 ## [Ra1nHy-Ryan](https://github.com/Ra1nHy-Ryan) · 项目发起人和维护者
 
-从实际开发中提出跨会话接手和上下文恢复的需求，确定工作阶段与任务状态分离、按需升级旧文档等[设计取舍](docs/ROADMAP.md)。在 Android 项目中试用，核对恢复效果，负责版本验收和发布决策。
+从实际开发中提出跨会话接手和上下文恢复的需求，确定工作阶段与任务状态分离、按需升级旧文档等[设计取舍](docs/tasks/002-doc-dev-v02/DECISIONS.md)。在 Android 项目中试用，核对恢复效果，负责版本验收和发布决策。
 
 ## [Codex](https://github.com/codex) · OpenAI 的 AI 编程助手
 

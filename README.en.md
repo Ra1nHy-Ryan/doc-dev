@@ -6,7 +6,7 @@
 
 doc-dev is a Codex skill you invoke explicitly. It saves agreed requirements, verification results, and next steps in your project. When you resume, Codex checks those notes against Git history, the working tree, and your latest instructions to see what’s already done and where to continue.
 
-The [user guide](skills/doc-dev/README.md), [workflow](docs/V0.2-WORKFLOW.md), and [test instructions](tests/README.md) are in Chinese. The project uses the [MIT License](LICENSE).
+The [user guide](skills/doc-dev/README.md), [workflow](docs/WORKFLOW.md), and [test instructions](tests/README.md) are in Chinese. The project uses the [MIT License](LICENSE).
 
 ## Try it across two sessions
 
@@ -82,7 +82,7 @@ The [test guide](tests/README.md) explains how to check that recovery instructio
 
 **[V0.2.1](docs/releases/v0.2.1.md)** is the final patch in the V0.2 series. On resume, Codex rereads the instructions relevant to the current phase and operation. It checks documentation conventions before writing task files and uses a validation script to save checkpoints. Existing V0.2 tasks need no conversion.
 
-[Design decisions](docs/ROADMAP.md) · [Specification](docs/tasks/002-doc-dev-v02/SPEC.md) · [Acceptance results](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 archive](docs/tasks/001-doc-dev-v01/PLAN.md)
+[Design decisions](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [Specification](docs/tasks/002-doc-dev-v02/SPEC.md) · [Acceptance results](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 archive](docs/tasks/001-doc-dev-v01/PLAN.md)
 
 ## Contributors
 
