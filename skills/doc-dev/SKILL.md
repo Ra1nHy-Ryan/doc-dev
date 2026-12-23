@@ -3,7 +3,7 @@ name: doc-dev
 description: Use for explicit $doc-dev start, status, checkpoint, pause, resume, phase, doctor or finish requests and recovery of an already bound doc-dev task. Develop from lightweight task documents across turns and sessions.
 ---
 
-# doc-dev · V0.2.1
+# doc-dev · V0.2.2
 
 Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Use the original session cwd as project root. Run the PowerShell 7 helpers by absolute path from there. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
 

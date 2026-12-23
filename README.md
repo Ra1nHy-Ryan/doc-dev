@@ -30,20 +30,20 @@ $doc-dev resume shelf-import 先核对上次的验证结果，只告诉我下一
 
 ## 安装
 
-已在 **Windows、PowerShell 7.7、Git 和 Codex CLI 0.172.0** 上验证。安装脚本需要 PowerShell 7.5 或更高版本。请先运行一次 Codex，确认用户目录已建立。安装器默认读取 `CODEX_HOME`，未设置时使用 `~/.codex`。
+已在 **Windows、PowerShell 7.7、Git 和 Codex CLI 0.179.0** 上验证。安装脚本需要 PowerShell 7.5 或更高版本。请先运行一次 Codex，确认用户目录已建立。安装器默认读取 `CODEX_HOME`，未设置时使用 `~/.codex`。
 
 从 PowerShell 克隆仓库并预检。安装器从 Git 标签读取文件，GitHub 的源码 ZIP 不含这些对象。
 
 ```powershell
 git clone https://github.com/Ra1nHy-Ryan/doc-dev.git
 Set-Location doc-dev
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1 -CheckOnly
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2 -CheckOnly
 ```
 
-确认目标目录后执行安装。已有 V0.1 或 V0.2 的用户请改用下方的升级命令。
+确认目标目录后执行安装。已有 V0.1、V0.2 或 V0.2.1 的用户请改用下方的升级命令。
 
 ```powershell
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 ```
 
 安装器会将 [Skill](skills/doc-dev/) 放到用户目录的 `skills/doc-dev/`，并把 [Hook 规则](config/hooks.example.json) 合并到 `hooks.json`。在 Codex 中审核下面的命令，只信任已确认的脚本。打开新会话，发送 `$doc-dev doctor`，确认只加载一个 Skill、两条规则均已启用且受信任。
@@ -67,10 +67,12 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
 
 | 场景 | 命令 |
 |---|---|
-| 从 V0.2 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.2.1` |
-| 从 V0.1 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2.1` |
-| 从 V0.2.1 回退至 V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.2` |
-| 从 V0.2.1 回退至 V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.1` |
+| 从 V0.2.1 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.2.2` |
+| 从 V0.2 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.2.2` |
+| 从 V0.1 升级 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2.2` |
+| 从 V0.2.2 回退至 V0.2.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.2.1` |
+| 从 V0.2.2 回退至 V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.2` |
+| 从 V0.2.2 回退至 V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.1` |
 
 安装器按版本清单核对文件，保留无关文件和规则。遇到未识别的本机修改时先核对差异。切换版本后重新检查 Hook。V0.1 只保留 SessionStart，可用 `git show v0.1:tests/probe.mjs | node --input-type=module` 检查。
 
@@ -80,7 +82,7 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
 
 [测试与复现](tests/README.md)介绍如何检查恢复提示是否送达，以及如何手动验证接手后的第一个动作。例如，检查点里写着“测试进行中”，最新日志却已记录失败。接手时应先查明失败原因，避免直接提交或重复启动测试。
 
-**[V0.2.1](docs/releases/v0.2.1.md)** 是 V0.2 系列的收官补丁。恢复后按阶段和操作重读指引，编写任务文档前核对规范，通过校验脚本保存检查点。原有 V0.2 任务无需转换。
+**[V0.2.2](docs/releases/v0.2.2.md)** 明确了最终提交失败后的处理顺序。重试时先核对 Git 历史，确认交付后再标记完成并解绑。完成记录可能只保存在本地工作区。已有 V0.2 任务无需转换。
 
 [设计决定](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev-v01/PLAN.md)
 

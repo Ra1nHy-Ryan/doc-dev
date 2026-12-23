@@ -30,20 +30,20 @@ When you’re ready, send `$doc-dev resume shelf-import` with your feedback. If 
 
 ## Install
 
-Tested on **Windows with PowerShell 7.7, Git, and Codex CLI 0.172.0**. The installer requires PowerShell 7.5 or later. Run Codex once to create its home directory. The installer uses `CODEX_HOME` if set and defaults to `~/.codex`.
+Tested on **Windows with PowerShell 7.7, Git, and Codex CLI 0.179.0**. The installer requires PowerShell 7.5 or later. Run Codex once to create its home directory. The installer uses `CODEX_HOME` if set and defaults to `~/.codex`.
 
 Clone the repository in PowerShell and preview the changes. The installer reads files from Git tags, which require Git objects missing from GitHub’s source ZIP.
 
 ```powershell
 git clone https://github.com/Ra1nHy-Ryan/doc-dev.git
 Set-Location doc-dev
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1 -CheckOnly
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2 -CheckOnly
 ```
 
-Check the destination before installing. If you already have V0.1 or V0.2, use the [upgrade commands](#upgrade-or-roll-back) below.
+Check the destination before installing. If you already have V0.1, V0.2, or V0.2.1, use the [upgrade commands](#upgrade-or-roll-back) below.
 
 ```powershell
-pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.1
+pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 ```
 
 The installer copies the [skill](skills/doc-dev/) to `skills/doc-dev/` under your Codex home directory and merges the [hook rules](config/hooks.example.json) into `hooks.json`. Review both commands in Codex and trust only scripts you’ve checked. Open a new session and send `$doc-dev doctor`. Verify that exactly one copy of the skill is loaded and both hooks are enabled and trusted.
@@ -67,10 +67,12 @@ Run these commands on the `main` branch of your clone. For an existing clone, ru
 
 | Operation | Command |
 |---|---|
-| Upgrade from V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.2.1` |
-| Upgrade from V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2.1` |
-| Roll back from V0.2.1 to V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.2` |
-| Roll back from V0.2.1 to V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.1` |
+| Upgrade from V0.2.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.1 -Revision v0.2.2` |
+| Upgrade from V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2 -Revision v0.2.2` |
+| Upgrade from V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.1 -Revision v0.2.2` |
+| Roll back from V0.2.2 to V0.2.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.2.1` |
+| Roll back from V0.2.2 to V0.2 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.2` |
+| Roll back from V0.2.2 to V0.1 | `pwsh -NoProfile -File tools/install.ps1 -FromRevision v0.2.2 -Revision v0.1` |
 
 The installer checks files against the version manifest and preserves unrelated files and rules. Review any unrecognized local changes before proceeding. Recheck hooks after switching versions. V0.1 keeps only SessionStart. To check it, run `git show v0.1:tests/probe.mjs | node --input-type=module`.
 
@@ -80,7 +82,7 @@ Older tasks are upgraded as needed when you explicitly resume them and save a ne
 
 The [test guide](tests/README.md) explains how to check that recovery instructions reach the model and how to verify its first action manually. For example, a checkpoint might say tests are still running while a newer log shows failures. Codex should investigate those failures before committing or starting another run.
 
-**[V0.2.1](docs/releases/v0.2.1.md)** is the final patch in the V0.2 series. On resume, Codex rereads the instructions relevant to the current phase and operation. It checks documentation conventions before writing task files and uses a validation script to save checkpoints. Existing V0.2 tasks need no conversion.
+**[V0.2.2](docs/releases/v0.2.2.md)** clarifies how to retry a failed delivery. Codex checks Git history before retrying and verifies delivery before marking the task complete and unbinding the session. The completion record may remain local to the working tree. Existing V0.2 tasks need no conversion.
 
 [Design decisions](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [Specification](docs/tasks/002-doc-dev-v02/SPEC.md) · [Acceptance results](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 archive](docs/tasks/001-doc-dev-v01/PLAN.md)
 
