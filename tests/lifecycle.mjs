@@ -217,17 +217,8 @@ async function main(root) {
   const tempSkill = join(codexHome, 'skills', 'doc-dev');
   const skillPath = join(tempSkill, 'SKILL.md');
   const scripts = join(tempSkill, 'scripts');
-  const taskDir = join(cwd, '.doc-dev', 'tasks', 'test');
-  await mkdir(taskDir, { recursive: true });
+  await mkdir(cwd, { recursive: true });
   await cp(skill, tempSkill, { recursive: true });
-  const metadata = {
-    task: 'test', status: 'active', phase: 'explore',
-    revision: 1, updated: '2026-01-01T00:00:00Z',
-  };
-  await writeFile(join(taskDir, 'STATE.md'), [
-    '# Isolated lifecycle test', '', '```json', JSON.stringify(metadata), '```',
-    '', 'CHECKPOINT_BODY', '- Watch: verification.log', '',
-  ].join('\n'));
   const log = join(cwd, 'verification.log');
   await writeFile(log, 'LOG_BODY_NOT_FOR_INJECTION');
   const hookConfig = JSON.parse(await readFile(hookExample, 'utf8'));
@@ -253,6 +244,11 @@ async function main(root) {
   const options = { cwd, env };
   let app;
   try {
+    run('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-File', join(scripts, 'state.ps1'),
+      'save', '-TaskId', 'test', '-Title', 'Isolated lifecycle test', '-Status', 'active',
+      '-Phase', 'explore', '-ExpectedRevision', '0', '-Body', 'CHECKPOINT_BODY\n- Watch: verification.log',
+    ], options);
     const cli = run('codex', ['--version'], options);
     assert.ok(['codex-cli 0.172.0', 'codex-cli 0.179.0'].includes(cli), `Untested CLI version: ${cli}`);
     await writeFile(configPath, `model = "gpt-5.4"

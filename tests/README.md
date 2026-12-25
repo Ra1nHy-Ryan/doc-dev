@@ -12,6 +12,10 @@
 | `pwsh -NoProfile -File tests/hook-config.ps1` | 对照发布模板和 doctor 的预期，检查事件、命令、入口脚本、匹配规则、超时、异步设置及上下文上限 |
 | `pwsh -NoProfile -File tests/session.ps1` | 模拟事件，覆盖绑定与任务状态变化、八字段记录、连续压缩、普通恢复、解绑重绑、数据隔离及提示长度限制 |
 | `pwsh -NoProfile -File tests/runtime.ps1` | 验证 Git 与非 Git 子目录定位、记录中断与重复取得，注入删除失败和迟到清理，核对损坏记录降级 |
+| `pwsh -NoProfile -File tests/delivery.ps1` | 真实 Git 索引锁、提交失败、暂存变化、清理双重错误及丢失回执后的历史核对 |
+| `pwsh -NoProfile -File tests/finish.ps1` | Git 和非 Git 收尾、锁竞争、重开与改绑、解绑失败、运行记录替换、未知文件及中断重试 |
+| `pwsh -NoProfile -File tests/snapshot-cleanup.ps1` | 逐份核对副本、补丁和工作区，保留唯一草稿、损坏及未知内容，演练部分清理与失败重试 |
+| `pwsh -NoProfile -File tests/resources.ps1` | 在隔离目录注入部分写入、资源未取得、导出与清理双失败、Hook 发布失败和诊断进程关闭失败，验证首错及 JSON 输出 |
 | `node tests/lifecycle.mjs` | 在临时环境中显式调用 Skill，通过真实 CLI 和本地模拟 Responses 服务检查手动压缩、同轮自动压缩和进程重启，检查压缩消费及普通恢复保留记录。核对入口路径、文档与保存指令在 STATE 之前送达 |
 | `node --test tests/log-count/log-count.test.mjs` | 6 个示例回归用例 |
 | `pwsh -NoProfile -File tests/install.ps1` | 临时从 V0.1 和 V0.2 分别升至 HEAD 再回退，核对私改保护、用户信任提示、文件和 Hook 配置。可用 `-Revision v0.2.2` 指定版本 |

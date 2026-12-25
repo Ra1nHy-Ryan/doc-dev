@@ -33,5 +33,15 @@ Compare the agreed requirements and latest user instructions with the verificati
 
 1. If the agreed delivery requires a final commit that has yet to be verified, [save a checkpoint](checkpoint.md) with the acceptance evidence, intended delivery scope and pending commit. Keep the task active, or blocked if an impediment remains. If the agreed outcome needs no commit, proceed to the completion save.
 2. Check Git history, the intended files and any recorded commit SHA before committing or retrying. A previous attempt may have committed even if its result was lost. If the required delivery is already present in history and the intended changes match, reuse that commit. Otherwise follow [delivery commits](#delivery-commits) for the remaining scope, then verify the result. If required delivery cannot be verified, save the concrete gap and next action as active or blocked, keep the existing binding and report the failure.
-3. After acceptance and required delivery are confirmed, save `completed` with the evidence and delivery commit SHA when applicable. If the save fails, keep the binding, reread the checkpoint and verify the existing delivery before retrying the save. Keep STATE local and excluded from delivery.
-4. Once the completed checkpoint is verified, preserve the documents in place, run `& "$scripts/session.ps1" unbind -TaskId $id` when bound and confirm status. Report the result, evidence, remaining limitations and task location. If a retry finds the task already completed, verify the existing result and finish any pending unbind without repeating delivery.
+3. After acceptance and required delivery are confirmed, put lasting conclusions in the appropriate shared material. Save `completed` in the current phase with the evidence and delivery commit SHA when applicable. Read back STATE and verify status, task, phase, revision, hash and evidence against the intended save. If saving or verification fails, retain the binding and reconcile the actual delivery and checkpoint before retrying. Keep STATE excluded from delivery.
+4. Confirm there is no other writer. From the original management directory, run the following step automatically with the verified readback. Use it for both Git and non-Git tasks. Never run it for an intermediate milestone.
+
+```powershell
+$result = & "$scripts/finish.ps1" -TaskId $id -ExpectedRevision $verified.revision -ExpectedContentHash $verified.contentHash | ConvertFrom-Json
+$result.removed
+$result.retained
+```
+
+The helper checks the same completed revision under the task lock, unbinds the current thread if applicable, verifies runtime ownership and evaluates each snapshot. It preserves unique drafts, uncertain material and recovery evidence. After a final ownership and content check it removes STATE, its lock and the empty task directory. Check the report and any stderr diagnostics. Report delivery evidence, removed data and all retained paths with reasons. Shared documents stay in place.
+
+If interrupted, verify delivery and current files again. For the same verified completed checkpoint retry only the finish step. Resolve competing bindings, changed files or locks first. Leave uncertain data intact. A cleanup failure does not revoke completion. A missing STATE alone proves neither success nor failure. Never recreate a task, repeat a commit or delete leftovers based solely on its absence.

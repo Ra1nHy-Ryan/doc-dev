@@ -36,7 +36,7 @@ function Invoke-DocGit([string]$Root, [string[]]$Arguments, [int[]]$ExpectedExit
         }
         [pscustomobject]@{ code = $process.ExitCode; stdout = $output; stderr = $diagnostic }
     } finally {
-        $process.Dispose()
+        Close-DocResource $process
     }
 }
 
@@ -89,7 +89,7 @@ function Assert-DocLocalExclusion([string]$Root, [string]$GitRoot) {
             while ($null -ne ($line = $reader.ReadLine())) {
                 if ($line -ceq $pattern) { throw "Existing Git exclude rule for '$relative' is ineffective." }
             }
-        } finally { $reader.Dispose() }
+        } finally { Close-DocResource $reader }
         $prefix = ''
         if ($stream.Length) {
             $stream.Position = $stream.Length - 1
@@ -97,7 +97,7 @@ function Assert-DocLocalExclusion([string]$Root, [string]$GitRoot) {
         }
         $bytes = [Text.Encoding]::UTF8.GetBytes("$prefix$pattern`n")
         $stream.Write($bytes, 0, $bytes.Length)
-    } finally { $stream.Dispose() }
+    } finally { Close-DocResource $stream }
     if ((Invoke-DocGit $GitRoot $check @(0,1)).code) {
         throw "Git exclusion failed for '$relative'. Check conflicting rules before continuing."
     }

@@ -39,15 +39,24 @@ function Invoke-DocMilestoneCommit([string]$Root, [string]$GitRoot, [string]$Mes
 
     # `commit --only` stages and commits the listed working-tree paths separately
     # from the rest of the index. New paths need intent-to-add entries first.
+    if ($newPaths.Count) {
+        $null = Invoke-DocGit $Root (@('add', '-N', '--') + $newPaths)
+    }
     try {
-        if ($newPaths.Count) {
-            $null = Invoke-DocGit $Root (@('add', '-N', '--') + $newPaths)
-        }
         $null = Invoke-DocGit $Root (@('commit', '--only', '-m', $Message, '--') + $selected)
     } catch {
-        if ($newPaths.Count -and (Get-DocGitHead $Root) -ceq $head) {
-            if ((Invoke-DocGit $Root (@('diff', '--cached', '--quiet', '--no-ext-diff', '--') + $newPaths) @(0,1)).code -eq 0) {
-                $null = Invoke-DocGit $Root (@('reset', '--quiet', '--') + $newPaths)
+        if ($newPaths.Count) {
+            try {
+                if ((Invoke-DocGit $Root (@('ls-files', '-z', '--') + $newPaths)).stdout) {
+                    if ((Get-DocGitHead $Root) -cne $head -or (Invoke-DocGit $Root (
+                        @('diff', '--cached', '--quiet', '--no-ext-diff', '--') + $newPaths) @(0,1)).code) {
+                        [Console]::Error.WriteLine('doc-dev: skipped intent-to-add cleanup because HEAD or the staged selection changed. Verify the delivery and index before retrying.')
+                    } else {
+                        $null = Invoke-DocGit $Root (@('reset', '--quiet', '--') + $newPaths)
+                    }
+                }
+            } catch {
+                [Console]::Error.WriteLine("doc-dev: intent-to-add cleanup failed. $($_.Exception.Message)")
             }
         }
         throw

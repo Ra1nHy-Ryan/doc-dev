@@ -30,6 +30,65 @@ function Get-DocPath([string]$Root, [string]$Relative) {
     return $path
 }
 
+function Close-DocResource($Resource) {
+    if ($null -eq $Resource) { return }
+    try { $Resource.Dispose() }
+    catch { [Console]::Error.WriteLine("doc-dev: resource release failed: $($_.Exception.Message)") }
+}
+
+function Remove-DocTempFile([string]$Path) {
+    try { Remove-Item -LiteralPath $Path -ErrorAction Stop }
+    catch { [Console]::Error.WriteLine("doc-dev: temporary file cleanup failed for $Path. $($_.Exception.Message)") }
+}
+
+# Return ownership only after the whole write, including flushing on close.
+function Write-DocTempFile([string]$Path, [scriptblock]$Write) {
+    $stream = [IO.File]::Open($Path, 'CreateNew', 'Write', 'None')
+    try {
+        & $Write $stream
+        $stream.Dispose()
+    } catch {
+        Close-DocResource $stream
+        Remove-DocTempFile $Path
+        throw
+    }
+}
+
+function Enter-DocTaskLock([string]$Root, [string]$Task, [switch]$ExistingOnly, [switch]$Retire) {
+    Assert-DocId $Task
+    $path = Get-DocPath $Root ".doc-dev/tasks/$Task/state.lock"
+    $mode = if ($ExistingOnly) { 'Open' } else { 'OpenOrCreate' }
+    # Only finish can unlink its own open lock. All opens require read/write access.
+    $share = if ($Retire) { 'Delete' } else { 'None' }
+    try { return [IO.File]::Open($path, $mode, 'ReadWrite', $share) }
+    catch [IO.IOException] { throw "Cannot acquire the task STATE lock. Check other writers and retry. $($_.Exception.Message)" }
+}
+
+# Fence publication of a different task on the same thread during finish.
+# Object lifetime alone reserves the name. No waiting, persistent file or owner thread.
+function Enter-DocBindingPublication([string]$Root, [string]$Thread) {
+    Assert-DocId $Thread
+    $key = [Text.Encoding]::UTF8.GetBytes("$Root/$Thread".ToUpperInvariant())
+    $name = 'doc-dev-bind-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($key))
+    $created = $false
+    $token = [Threading.Mutex]::new($false, $name, [ref]$created)
+    if (!$created) {
+        Close-DocResource $token
+        throw 'Session publication in progress. Verify the binding and retry.'
+    }
+    return $token
+}
+
+function Remove-DocBinding([string]$Root, $Binding) {
+    $current = Get-DocBinding $Root $Binding.sessionId
+    if (!$current -or $current.taskId -cne $Binding.taskId -or $current.createdAt -cne $Binding.createdAt) {
+        throw 'Session binding changed. Verify before unbinding.'
+    }
+    $path = Get-DocPath $Root ".doc-dev/sessions/$($Binding.sessionId).json"
+    Remove-Item -LiteralPath $path -ErrorAction Stop
+    if (Test-Path -LiteralPath $path) { throw 'Session was rebound during unbind.' }
+}
+
 function Read-DocFile([string]$Path, [int]$Limit) {
     $stream = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite,Delete')
     try {
@@ -43,11 +102,11 @@ function Read-DocFile([string]$Path, [int]$Limit) {
         if ($length -gt $Limit) { throw "Oversized doc-dev file (limit $Limit bytes)" }
         $memory = [IO.MemoryStream]::new($bytes, 0, $length, $false)
         try { $fileHash = Get-FileHash -InputStream $memory }
-        finally { $memory.Dispose() }
+        finally { Close-DocResource $memory }
         $textValue = [Text.UTF8Encoding]::new($false, $true).GetString($bytes, 0, $length)
         if ($textValue.StartsWith([char]0xFEFF)) { $textValue = $textValue.Substring(1) }
         return @{ text = $textValue; contentHash = $fileHash.Hash }
-    } finally { $stream.Dispose() }
+    } finally { Close-DocResource $stream }
 }
 
 function Read-DocJsonFields([string]$Json, [string[]]$Keys) {
@@ -68,7 +127,7 @@ function Read-DocJsonFields([string]$Json, [string[]]$Keys) {
         }
         if ($fields.Count -ne $Keys.Count) { throw 'Missing doc-dev JSON key' }
         return $fields
-    } finally { $document.Dispose() }
+    } finally { Close-DocResource $document }
 }
 
 function Test-DocTimestamp($Value) {

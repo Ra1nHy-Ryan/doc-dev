@@ -41,9 +41,31 @@ function Get-LocalHash([string]$Path) {
     if ($LASTEXITCODE) { throw "Cannot hash $Path" }
     return $hash
 }
+function Remove-InstallTemp([string]$Path) {
+    if (!$Path) { return }
+    try {
+        if ([IO.File]::Exists($Path)) { Remove-Item -LiteralPath $Path -ErrorAction Stop }
+    } catch { [Console]::Error.WriteLine("doc-dev: could not delete temporary install file $Path. $($_.Exception.Message)") }
+}
+function Close-InstallStream($Stream, [string]$Path) {
+    if (!$Stream) { return }
+    try { $Stream.Dispose() }
+    catch { [Console]::Error.WriteLine("doc-dev: could not release temporary install file $Path. $($_.Exception.Message)") }
+}
+function Close-InstallExport($Process) {
+    try {
+        if (!$Process.HasExited) {
+            $Process.Kill($true)
+            if (!$Process.WaitForExit(1500)) { throw 'Git export process did not stop.' }
+        }
+    } catch { [Console]::Error.WriteLine("doc-dev: could not stop git export. $($_.Exception.Message)") }
+    try { $Process.Dispose() }
+    catch { [Console]::Error.WriteLine("doc-dev: could not release git export. $($_.Exception.Message)") }
+}
 function Write-ReleaseFile([string]$Path,[string]$Blob,[string]$OldHash) {
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $Path))
     $tmp = "$Path.$([guid]::NewGuid()).tmp"
+    $stream = [IO.File]::Open($tmp,'CreateNew','Write','None')
     try {
         $p = [Diagnostics.ProcessStartInfo]::new()
         $p.FileName = 'git'
@@ -52,21 +74,24 @@ function Write-ReleaseFile([string]$Path,[string]$Blob,[string]$OldHash) {
         $p.UseShellExecute = $false
         $p.CreateNoWindow = $true
         $p.RedirectStandardOutput = $true
-        $stream = [IO.File]::Open($tmp,'CreateNew','Write','None')
+        $gitProcess = [Diagnostics.Process]::Start($p)
         try {
-            $gitProcess = [Diagnostics.Process]::Start($p)
-            try {
-                $gitProcess.StandardOutput.BaseStream.CopyTo($stream)
-                $gitProcess.WaitForExit()
-                if ($gitProcess.ExitCode) { throw "Cannot extract $Blob" }
-            } finally { $gitProcess.Dispose() }
-        } finally { $stream.Dispose() }
+            $gitProcess.StandardOutput.BaseStream.CopyTo($stream)
+            $gitProcess.WaitForExit()
+            if ($gitProcess.ExitCode) { throw "Cannot extract $Blob" }
+        } finally { Close-InstallExport $gitProcess }
+        $stream.Dispose()
+        $stream = $null
         $actual = Get-LocalHash $tmp
         if ($actual -ne $Blob) { throw "Bad export of $Path ($actual vs $Blob)" }
         $current = Get-LocalHash $Path
         if ("$current" -ne "$OldHash") { throw "Content changed at $Path ($current vs $OldHash)" }
         [IO.File]::Move($tmp,$Path,$true)
-    } finally { if ([IO.File]::Exists($tmp)) { Remove-Item -LiteralPath $tmp } }
+        $tmp = $null
+    } finally {
+        Close-InstallStream $stream $tmp
+        Remove-InstallTemp $tmp
+    }
 }
 
 $release = Get-Release $Revision
@@ -124,12 +149,22 @@ if (!$CheckOnly) {
         if ($file.blob) { Write-ReleaseFile $file.path $file.blob $file.old }
     }
     $tmp = "$configPath.$([guid]::NewGuid()).tmp"
+    $bytes = [Text.Encoding]::UTF8.GetBytes($newConfig)
+    $stream = [IO.File]::Open($tmp,'CreateNew','Write','None')
     try {
-        [IO.File]::WriteAllText($tmp, $newConfig)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Dispose()
+        $stream = $null
         $now = if (Test-Path -LiteralPath $configPath) { [IO.File]::ReadAllText($configPath) } else { '{}' }
         if ($now -cne $oldConfig) { throw 'hooks.json changed during deployment.' }
-        if ($oldConfig -cne $newConfig) { [IO.File]::Move($tmp,$configPath,$true) }
-    } finally { if ([IO.File]::Exists($tmp)) { Remove-Item -LiteralPath $tmp } }
+        if ($oldConfig -cne $newConfig) {
+            [IO.File]::Move($tmp,$configPath,$true)
+            $tmp = $null
+        }
+    } finally {
+        Close-InstallStream $stream $tmp
+        Remove-InstallTemp $tmp
+    }
     foreach ($file in $changes) {
         if (!$file.blob) {
             if ((Get-LocalHash $file.path) -ne $file.old) { throw "Changed file $($file.path)" }

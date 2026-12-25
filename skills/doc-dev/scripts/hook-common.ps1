@@ -75,13 +75,15 @@ function Remove-DocHookClaim([string]$Claim) {
 }
 
 function Read-DocHookSnapshot([string]$Path, [string]$Root, $Binding) {
-    $thread = $Binding.sessionId
-    $task = $Binding.taskId
     # Reject evidence predating this binding, including rebinding to the same task.
     # A newer timestamp alone cannot identify a particular compaction.
     $created = [DateTimeOffset]::Parse($Binding.createdAt, [Globalization.CultureInfo]::InvariantCulture)
     if ([IO.File]::GetLastWriteTimeUtc($Path) -lt $created.UtcDateTime) { throw 'Runtime predates binding' }
-    $json = (Read-DocFile $path 8192).text
+    return Read-DocRuntimeRecord $Path $Root $Binding.sessionId $Binding.taskId
+}
+
+function Read-DocRuntimeRecord([string]$Path, [string]$Root, [string]$Thread, [string]$Task) {
+    $json = (Read-DocFile $Path 8192).text
     $doc = [Text.Json.JsonDocument]::Parse($json)
     try {
         $keys = @('cwd','thread','task','trigger','revision','stateHash','head','files')
@@ -97,7 +99,7 @@ function Read-DocHookSnapshot([string]$Path, [string]$Root, $Binding) {
             if ($watch.Value.ValueKind -eq 'Null') { continue }
             if (@($watch.Value.EnumerateObject()).Count -ne 2) { throw 'Invalid watch entry' }
         }
-    } finally { $doc.Dispose() }
+    } finally { Close-DocResource $doc }
     $record = $json | ConvertFrom-Json -AsHashtable -Depth 5
     if ($record -isnot [System.Collections.IDictionary] -or $record.Count -ne 8 -or
         $record.cwd -isnot [string] -or $record.thread -isnot [string] -or $record.task -isnot [string] -or

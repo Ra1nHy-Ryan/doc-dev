@@ -100,9 +100,7 @@ $target = Get-DocPath $root "$relative/STATE.md"
 if (!$creating -and !(Test-Path -LiteralPath $target -PathType Leaf)) { throw 'Missing STATE for update.' }
 $directory = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
 if ((Get-Item -LiteralPath $directory.FullName -Force).Name -cne $TaskId) { throw 'STATE task directory case mismatch' }
-$lockPath = Get-DocPath $root "$relative/state.lock"
-try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
-catch [IO.IOException] { throw 'Cannot acquire the task STATE lock. Check other writers and retry.' }
+$lock = Enter-DocTaskLock $root $TaskId -ExistingOnly:(!$creating)
 try {
     Assert-DocSaveBinding $root $TaskId
     $target = Get-DocPath $root "$relative/STATE.md"
@@ -132,11 +130,8 @@ try {
     $temporary = Get-DocPath $root "$relative/.STATE.$([guid]::NewGuid()).tmp"
     $owned = $false
     try {
-        $stream = [IO.File]::Open($temporary, 'CreateNew', 'Write', 'None')
+        Write-DocTempFile $temporary { param($file) $file.Write($bytes, 0, $bytes.Length) }
         $owned = $true
-        try {
-            $stream.Write($bytes, 0, $bytes.Length)
-        } finally { $stream.Dispose() }
         $validated = Read-DocState $temporary $TaskId
         $target = Get-DocPath $root "$relative/STATE.md"
         if (!$creating -and (Read-DocFile $target 16384).contentHash -ne $ExpectedContentHash) {
@@ -148,6 +143,6 @@ try {
         if ($saved.contentHash -ne $validated.contentHash) { throw 'STATE changed before save verification' }
         Write-DocSaveResult $saved 'saved'
     } finally {
-        if ($owned) { Remove-Item -LiteralPath $temporary -ErrorAction Continue }
+        if ($owned) { Remove-DocTempFile $temporary }
     }
-} finally { $lock.Dispose() }
+} finally { Close-DocResource $lock }

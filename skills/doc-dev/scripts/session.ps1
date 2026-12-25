@@ -23,21 +23,34 @@ if ($Action -eq 'status') {
 }
 Assert-DocId $TaskId
 if ($b -and $b.taskId -cne $TaskId) { throw 'Another task is bound. Checkpoint and unbind it first.' }
-if ($Action -eq 'unbind') {
-    if ($b) { Remove-Item -LiteralPath $path }
-    'unbound'
-    return
-}
-if ((Get-DocStatus $root $TaskId) -ne 'active') { throw 'Set STATE.md to active before binding.' }
-if (!$b) {
-    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
-    $data = [ordered]@{sessionId=$thread;taskId=$TaskId;createdAt=[DateTimeOffset]::Now.ToString('o')}
-    $tmp = "$path.$([guid]::NewGuid()).tmp"
-    try {
-        [IO.File]::WriteAllText($tmp, ($data | ConvertTo-Json))
-        [IO.File]::Move($tmp,$path)
-    } finally {
-        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
+if ($Action -eq 'unbind' -and !$b) { 'unbound'; return }
+$guard = Enter-DocTaskLock $root $TaskId -ExistingOnly
+try {
+    if ($Action -eq 'unbind') {
+        Remove-DocBinding $root $b
+        'unbound'
+        return
     }
-}
-"bound $TaskId"
+    if ((Get-DocStatus $root $TaskId) -ne 'active') { throw 'Set STATE.md to active before binding.' }
+    $current = Get-DocBinding $root $thread
+    if ($current -and $current.taskId -cne $TaskId) { throw 'Session was rebound.' }
+    if (!$current) {
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+        $data = [ordered]@{sessionId=$thread;taskId=$TaskId;createdAt=[DateTimeOffset]::Now.ToString('o')}
+        $tmp = "$path.$([guid]::NewGuid()).tmp"
+        $owned = $false
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($data | ConvertTo-Json))
+            Write-DocTempFile $tmp { param($file) $file.Write($bytes, 0, $bytes.Length) }
+            $owned = $true
+            $publication = Enter-DocBindingPublication $root $thread
+            try {
+                [IO.File]::Move($tmp,$path)
+                $owned = $false
+            } finally { Close-DocResource $publication }
+        } finally {
+            if ($owned) { Remove-DocTempFile $tmp }
+        }
+    }
+    "bound $TaskId"
+} finally { Close-DocResource $guard }

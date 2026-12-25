@@ -34,6 +34,7 @@ function Read-Reply($id) {
     }
 }
 $proc = [Diagnostics.Process]::new()
+$started = $false
 try {
     $info = $proc.StartInfo
     $info.FileName = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -83,12 +84,6 @@ try {
         if ($item.trustStatus -notin 'trusted','managed') { $report.issues += "$event requires user review" }
     }
 } catch { $report.issues += $_.Exception.Message }
-finally {
-    if ($started -and !$proc.HasExited) {
-        $proc.StandardInput.Close()
-        if (!$proc.WaitForExit(1500)) { $proc.Kill() }
-    }
-    $proc.Dispose()
-}
+finally { $report.issues += @(Close-DocDoctorProcess $proc $started) }
 $report | ConvertTo-Json -Depth 6
 if ($report.issues.Count) { exit 1 }
