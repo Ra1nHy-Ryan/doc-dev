@@ -69,7 +69,7 @@ try {
     Assert-Completion -Root $root -TaskId $TaskId -ExpectedRevision $ExpectedRevision -ExpectedContentHash $ExpectedContentHash
     $step = '.doc-dev'
     try {
-        Assert-DocUntrackedDirectory $root (Get-DocPath $root $step)
+        Assert-DocUntrackedDirectory -GitRoot (Get-DocGitRoot $root) -Directory (Get-DocPath $root $step)
         $step = '.doc-dev/sessions'
         Assert-NoOtherUser -Root $root -TaskId $TaskId -Thread $thread
         if ($thread) {

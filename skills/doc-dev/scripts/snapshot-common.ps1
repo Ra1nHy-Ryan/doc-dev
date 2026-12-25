@@ -98,8 +98,7 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
     return $manifest
 }
 
-function Assert-DocUntrackedDirectory([string]$Root, [string]$Directory) {
-    $gitRoot = Get-DocGitRoot $Root
+function Assert-DocUntrackedDirectory([string]$GitRoot, [string]$Directory) {
     if (!$gitRoot) { return }
     $relative = [IO.Path]::GetRelativePath($gitRoot, $Directory).Replace('\','/')
     $head = Get-DocGitHead $gitRoot
@@ -126,7 +125,8 @@ function Remove-DocCompletedSnapshots([string]$Root, [string]$Task) {
             throw 'Unexpected snapshot task directory.'
         }
 
-        Assert-DocUntrackedDirectory $Root $taskSnapshots
+        $gitRoot = Get-DocGitRoot $Root
+        Assert-DocUntrackedDirectory -GitRoot $gitRoot -Directory $taskSnapshots
         $snapshots = @(Get-ChildItem -LiteralPath $taskSnapshots -Force)
     } catch {
         $result.retained += @{ path = $relativeRoot; reason = $_.Exception.Message }

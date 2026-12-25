@@ -119,9 +119,12 @@ try {
         $expectedFields = @('task','snapshot','head','patch','entries')
         Assert-Test ($manifest.Count -eq $expectedFields.Count -and !@($expectedFields | Where-Object { $_ -cnotin $manifest.Keys }).Count) 'Manifest must have exactly the current five fields.'
         Rename-Item -LiteralPath .doc-dev/tasks/demo/STATE.md -NewName STATE.hidden
-        Assert-Rejected { & $snapshotHelper save -TaskId demo -Path change.txt } 'Missing STATE'
-        $result = & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId
-        Rename-Item -LiteralPath .doc-dev/tasks/demo/STATE.hidden -NewName STATE.md | ConvertFrom-Json
+        try {
+            Assert-Rejected { & $snapshotHelper save -TaskId demo -Path change.txt } 'Missing STATE'
+            $result = & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId | ConvertFrom-Json
+        } finally {
+            Rename-Item -LiteralPath .doc-dev/tasks/demo/STATE.hidden -NewName STATE.md
+        }
         Assert-Test ($result.baselineMatches -and @($result.files | Where-Object status -ne 'match').Count -eq 0) 'Saved snapshot must match unchanged files.'
         Assert-Test ((Invoke-DocGit $testRoot @('diff','--cached','--binary')).stdout -ceq $stagedBefore) 'Snapshot changed the real Git index.'
         Assert-Test ($saved.saved[3].source -eq 'ignored' -and $saved.saved[3].storage -eq 'copy') 'Handwritten ignored files must be copied.'
