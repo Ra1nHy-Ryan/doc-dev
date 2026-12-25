@@ -7,6 +7,7 @@
 | `pwsh -NoProfile -File tests/project-root.ps1` | 非 Git 本地任务定位、绑定与重名冲突、上层中途建库、缺少 Git、仓库异常和模拟访问失败 |
 | `pwsh -NoProfile -File tests/project.ps1` | 初始化边界、精确排除规则、已有跟踪、关联工作树、配置冲突、暂停与交付前保护现有修改 |
 | `pwsh -NoProfile -File tests/state.ps1` | 本地五字段 STATE 的创建、更新、冲突保护和只读列表，按需复用资料、独立阶段及交付重试 |
+| `pwsh -NoProfile -File tests/workflow.ps1` | 按指引串联实际脚本，演练中途建档、临时只读、验收等待、任务切换、非 Git 暂停、无绑定接手和分支差异。用户意图和继续条件由演练指定，不测试模型理解 |
 | `pwsh -NoProfile -File tests/snapshot.ps1` | Git 与 Hook 对无仓库、尚无提交、正常及异常 HEAD 的处理，已有暂存、失败恢复、忽略目录、补丁应用和损坏检测 |
 | `pwsh -NoProfile -File tests/hook-config.ps1` | 对照发布模板和 doctor 的预期，检查事件、命令、入口脚本、匹配规则、超时、异步设置及上下文上限 |
 | `pwsh -NoProfile -File tests/session.ps1` | 模拟事件，覆盖三字段绑定、旧数据拒绝、不同阶段、工作区同名文件、绑定隔离、静默、异常及注入长度限制 |

@@ -20,6 +20,13 @@ function Assert-Rejected([scriptblock]$Operation, [string]$ExpectedText) {
     throw "Unexpected success. Expected '$ExpectedText'."
 }
 
+function Write-SizedSnapshotFixture([string]$Name, [long]$Length) {
+    $path = Join-Path (Get-Location).ProviderPath $Name
+    $stream = [IO.File]::Open($path, 'CreateNew', 'Write', 'None')
+    try { $stream.SetLength($Length) }
+    finally { $stream.Dispose() }
+}
+
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('doc-dev-snapshot-test-' + [guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($testRoot)
 Push-Location -LiteralPath $testRoot
@@ -28,6 +35,8 @@ try {
     Assert-Test ($null -eq $found.root) 'Probe must leave a fresh directory without a repository.'
     Assert-Test ($null -eq (Get-DocHookHead $testRoot)) 'Hook probe must omit Git evidence outside a repository.'
     Assert-Test (!(Test-Path -LiteralPath '.git')) 'Probe must be read-only.'
+    Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('draft.txt') } 'require the project Git worktree'
+    Assert-Test (!(Test-Path -LiteralPath '.git') -and !(Test-Path -LiteralPath '.doc-dev')) 'Non-Git snapshot refusal must leave the workspace unchanged.'
     $first = & $gitHelper ensure | ConvertFrom-Json
     Assert-Test ($first.root -eq $testRoot -and !$first.head) 'Ensure must initialize the intended worktree.'
     Assert-Test ((Get-DocHookHead $testRoot) -ceq 'unborn') 'Hook probe must recognize a repository before its first commit.'
@@ -88,19 +97,34 @@ try {
         [IO.File]::WriteAllBytes((Join-Path $testRoot 'project/diagram.bin'), [byte[]]@(0,187,9,2,3))
         Remove-Item -LiteralPath 'delete.txt'
         [IO.File]::WriteAllText((Join-Path $testRoot 'project/drafts/hand written 中文.txt'), "important draft`n")
+        [IO.File]::WriteAllText((Join-Path $testRoot 'project/new-notes.txt'), "unfinished notes`n")
         [IO.File]::WriteAllText((Join-Path $testRoot 'project/drafts/.env'), 'fixture-secret')
         Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('drafts/.env') } 'Excluded'
+        Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('drafts/private.key') } 'Excluded'
+        Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('.doc-dev/sessions/thread.json') } 'project-relative'
         Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('../unrelated.txt') } 'project-relative'
         if ($IsWindows -and $CheckJunction) {
             $null = New-Item -ItemType Junction -Path 'linked-drafts' -Target (Join-Path $testRoot 'project/drafts')
-            Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('linked-drafts/hand written 中文.txt') } 'linked|reparse'
+            try { Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('linked-drafts/hand written 中文.txt') } 'linked|reparse' }
+            finally { Remove-Item -LiteralPath 'linked-drafts' }
         }
 
-        $saved = & $snapshotHelper save -TaskId demo -Path @('change.txt','diagram.bin','delete.txt','drafts/hand written 中文.txt') | ConvertFrom-Json
+        $saved = & $snapshotHelper save -TaskId demo -Path @('change.txt','diagram.bin','delete.txt','drafts/hand written 中文.txt','new-notes.txt') | ConvertFrom-Json
+        $manifestPath = Join-Path (Get-Location).ProviderPath "$($saved.path)/manifest.json"
+        $manifestText = Get-Content -LiteralPath $manifestPath -Raw
+        $manifest = $manifestText | ConvertFrom-Json -AsHashtable
+        $expectedFields = @('task','snapshot','head','patch','entries')
+        Assert-Test ($manifest.Count -eq $expectedFields.Count -and !@($expectedFields | Where-Object { $_ -cnotin $manifest.Keys }).Count) 'Manifest must have exactly the current five fields.'
         $result = & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId | ConvertFrom-Json
         Assert-Test ($result.baselineMatches -and @($result.files | Where-Object status -ne 'match').Count -eq 0) 'Saved snapshot must match unchanged files.'
         Assert-Test ((Invoke-DocGit $testRoot @('diff','--cached','--binary')).stdout -ceq $stagedBefore) 'Snapshot changed the real Git index.'
         Assert-Test ($saved.saved[3].source -eq 'ignored' -and $saved.saved[3].storage -eq 'copy') 'Handwritten ignored files must be copied.'
+        Assert-Test ($saved.saved[4].source -eq 'untracked' -and $saved.saved[4].storage -eq 'copy') 'Selected untracked files must be copied.'
+        Assert-Test (@(Get-ChildItem -LiteralPath (Join-Path $saved.path 'files') -File).Count -eq 2) 'Snapshot copied files outside the selected paths.'
+        $manifest.schema = 1
+        [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5))
+        Assert-Rejected { & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId } 'Invalid or duplicate keys'
+        [IO.File]::WriteAllText($manifestPath, $manifestText)
 
         $patch = Join-Path (Get-Location).ProviderPath "$($saved.path)/changes.patch"
         $patchText = Get-Content -LiteralPath $patch -Raw
@@ -125,6 +149,24 @@ try {
         Assert-Test ((Get-Content -LiteralPath 'change.txt' -Raw) -ceq 'newer user work') 'Check overwrote user work.'
         [IO.File]::AppendAllText($patch, 'tampered')
         Assert-Rejected { & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId } 'patch is missing or changed'
+        Assert-Test ((Get-Content -LiteralPath 'change.txt' -Raw) -ceq 'newer user work') 'A damaged snapshot check overwrote the working copy.'
+
+        Assert-Rejected { & $snapshotHelper save -TaskId capacity -Path @(1..129 | ForEach-Object { "$_.txt" }) } 'at most 128'
+        Write-SizedSnapshotFixture 'too-large.bin' (8MB + 1)
+        Assert-Rejected { & $snapshotHelper save -TaskId capacity -Path @('too-large.bin') } '8388608 byte snapshot limit'
+        Write-SizedSnapshotFixture 'first.bin' 8MB
+        Write-SizedSnapshotFixture 'second.bin' 8MB
+        Write-SizedSnapshotFixture 'extra.bin' 1
+        Assert-Rejected { & $snapshotHelper save -TaskId capacity -Path @('first.bin','second.bin','extra.bin') } 'payload exceeds'
+        Assert-Test (!@(Get-ChildItem -LiteralPath '.doc-dev/snapshots/capacity' -Force).Count) 'Rejected snapshots left staged or published data.'
+        $atLimit = & $snapshotHelper save -TaskId capacity -Path @('first.bin','second.bin') | ConvertFrom-Json
+        $checkedLimit = & $snapshotHelper check -TaskId capacity -SnapshotId $atLimit.snapshotId | ConvertFrom-Json
+        Assert-Test (@($checkedLimit.files | Where-Object status -ne 'match').Count -eq 0) 'A snapshot at the capacity limit must remain readable.'
+        $atLimitPath = Join-Path (Get-Location).ProviderPath "$($atLimit.path)/manifest.json"
+        $inflated = Get-Content -LiteralPath $atLimitPath -Raw | ConvertFrom-Json -AsHashtable
+        $inflated.entries += @{ path = 'extra.bin'; source = 'untracked'; storage = 'copy'; size = 1; sha256 = (Get-FileHash -LiteralPath 'extra.bin').Hash }
+        [IO.File]::WriteAllText($atLimitPath, ($inflated | ConvertTo-Json -Depth 5))
+        Assert-Rejected { & $snapshotHelper check -TaskId capacity -SnapshotId $atLimit.snapshotId } 'payload exceeds'
     } finally {
         Pop-Location
     }

@@ -47,7 +47,7 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
     }
     try {
         $manifestRoot = $doc.RootElement
-        Assert-ManifestShape $manifestRoot @('schema','task','snapshot','head','patch','entries')
+        Assert-ManifestShape $manifestRoot @('task','snapshot','head','patch','entries')
         if ($manifestRoot.GetProperty('patch').ValueKind -ne [Text.Json.JsonValueKind]::Null) {
             Assert-ManifestShape ($manifestRoot.GetProperty('patch')) @('size','sha256')
         }
@@ -58,8 +58,7 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
         $doc.Dispose()
     }
     $manifest = ConvertFrom-Json -InputObject $json -AsHashtable -Depth 8
-    if (($manifest.schema -isnot [int] -and $manifest.schema -isnot [long]) -or $manifest.schema -ne 1 -or
-        $manifest.task -isnot [string] -or $manifest.task -cne $Task -or
+    if ($manifest.task -isnot [string] -or $manifest.task -cne $Task -or
         $manifest.snapshot -isnot [string] -or $manifest.snapshot -cne $Id -or
         ($null -ne $manifest.head -and ($manifest.head -isnot [string] -or $manifest.head -cnotmatch '\A([a-f0-9]{40}|[a-f0-9]{64})\z')) -or
         !$manifest.entries.Count -or $manifest.entries.Count -gt $snapshotEntryLimit) {
@@ -74,17 +73,21 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
             throw 'Invalid snapshot fingerprint.'
         }
     }
+    $payloadBytes = 0L
     for ($i = 0; $i -lt $manifest.entries.Count; $i++) {
         $entry = $manifest.entries[$i]
         if ($entry.path -isnot [string] -or !$seen.Add($entry.path) -or
             $entry.source -isnot [string] -or $entry.source -cnotin 'tracked','staged-new','untracked','ignored' -or
             $entry.storage -isnot [string] -or $entry.storage -cnotin 'copy','patch','baseline' -or
-            ($entry.source -ceq 'tracked') -ne ($entry.storage -cne 'copy')) {
+            ($entry.source -ceq 'tracked') -ne ($entry.storage -cne 'copy') -or
+            ($entry.source -ceq 'tracked' -and !$manifest.head)) {
             throw 'Invalid snapshot file entry.'
         }
         Assert-DocSnapshotPath $entry.path
         Assert-Fingerprint $entry $snapshotFileLimit -AllowMissing:($entry.storage -ceq 'patch')
         if ($entry.storage -ceq 'copy') {
+            $payloadBytes += $entry.size
+            if ($payloadBytes -gt $snapshotSizeLimit) { throw 'Snapshot payload exceeds the size limit.' }
             $copy = Get-DocSelectedFile $Directory "files/$i"
             if (!$copy -or !(Compare-DocFingerprint (Get-DocFingerprint $copy) $entry)) { throw 'Snapshot file copy is missing or changed.' }
         }
@@ -93,6 +96,7 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
     if ($hasPatch -ne ($null -ne $manifest.patch) -or ($hasPatch -and !$manifest.head)) { throw 'Invalid snapshot patch metadata.' }
     if ($hasPatch) {
         Assert-Fingerprint $manifest.patch $snapshotSizeLimit
+        if (($payloadBytes + $manifest.patch.size) -gt $snapshotSizeLimit) { throw 'Snapshot payload exceeds the size limit.' }
         $patch = Get-DocSelectedFile $Directory 'changes.patch'
         if (!$patch -or !$manifest.patch.size -or $patch.Length -ne $manifest.patch.size -or
             (Get-FileHash -LiteralPath $patch.FullName -Algorithm SHA256).Hash -cne $manifest.patch.sha256) {
@@ -165,7 +169,7 @@ function Save-DocSnapshot([string]$Root, [string]$Task, [string[]]$Paths) {
                 throw "Source changed during snapshot: '$($entry.path)'."
             }
         }
-        $manifest = [ordered]@{ schema = 1; task = $Task; snapshot = $id; head = $head; patch = $patch; entries = $entries }
+        $manifest = [ordered]@{ task = $Task; snapshot = $id; head = $head; patch = $patch; entries = $entries }
         [IO.File]::WriteAllText((Join-Path $staging 'manifest.json'), ($manifest | ConvertTo-Json -Depth 5) + "`n")
         $null = Read-DocManifest $staging $Task $id
         [IO.Directory]::Move($staging, $destination)
@@ -213,6 +217,12 @@ Assert-DocId $TaskId
 $workingRoot = (Get-Location).ProviderPath
 if ($Action -eq 'save') {
     if ($SnapshotId) { throw 'A new snapshot ID is assigned on save.' }
+    if ($env:CODEX_THREAD_ID) {
+        $binding = Get-DocBinding $workingRoot $env:CODEX_THREAD_ID
+        if ($binding -and $binding.taskId -cne $TaskId) {
+            throw 'Another task is bound. Verify the pause target before creating a snapshot.'
+        }
+    }
     Save-DocSnapshot $workingRoot $TaskId $Path | ConvertTo-Json -Depth 5 -Compress
 } else {
     if ($Path) { throw 'Check reads the paths listed in the snapshot.' }
