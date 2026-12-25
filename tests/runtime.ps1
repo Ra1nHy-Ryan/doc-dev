@@ -1,3 +1,4 @@
+. "$PSScriptRoot/test-common.ps1"
 # Exercise the real hooks with a controlled stdin and cleanup faults.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -52,6 +53,7 @@ $child = $fixture.CreateSubdirectory('src').FullName
 $runtimePath = Join-Path $root '.doc-dev/runtime/thread.json'
 $diff = 'Watched files differ from saved checkpoint: test.log'
 Push-Location -LiteralPath $root
+$testFailed = $false
 try {
     $env:CODEX_THREAD_ID = 'thread'
     $null = & "$scripts/state.ps1" save -TaskId demo -Status active -Phase develop -ExpectedRevision 0 -Body "TEST_BODY`n- Watch: test.log"
@@ -70,6 +72,38 @@ try {
             throw 'Busy recovery consumed a record or resumed stale work'
         }
     } finally { Close-DocResource $held }
+    # Run the real entry point against a fixture that changes the binding just
+    # before lock acquisition. Exercise both task switches and same-task rebinds.
+    $shim = $fixture.CreateSubdirectory('rebind').FullName
+    Copy-Item -LiteralPath "$scripts/restore-context.ps1" -Destination $shim
+    Set-Content -LiteralPath "$shim/hook-common.ps1" -Value @'
+. "$realScripts/hook-common.ps1"
+$originalLock = ${function:Enter-DocTaskLock}
+function Enter-DocTaskLock($Root, $Task, [switch]$ExistingOnly) {
+    [IO.File]::WriteAllText($bindingFile, $replacementBinding)
+    & $originalLock $Root $Task -ExistingOnly:$ExistingOnly
+}
+'@
+    $bindingFile = Join-Path $root '.doc-dev/sessions/thread.json'
+    $initialBinding = [IO.File]::ReadAllText($bindingFile)
+    $realScripts = $scripts
+    foreach ($newId in 'demo','other') {
+        $replacementBinding = @{sessionId='thread'; taskId=$newId; createdAt='2020-01-01T00:00:00Z'} | ConvertTo-Json
+        $beforeClaim = (Get-FileHash -LiteralPath $runtimePath).Hash
+        try {
+            $scripts = $shim
+            $message = Invoke-RuntimeEvent $child SessionStart
+            if ([IO.File]::ReadAllText($bindingFile) -cne $replacementBinding -or
+                $message -notmatch 'recovery incomplete' -or $message.Contains('TEST_BODY') -or
+                (Get-FileHash -LiteralPath $runtimePath).Hash -cne $beforeClaim) {
+                throw "Late recovery crossed a binding change ($newId)"
+            }
+        } finally {
+            $scripts = $realScripts
+            [IO.File]::WriteAllText($bindingFile, $initialBinding)
+        }
+    }
+    'PASS compact recovery rejects changed task or changed binding generation'
     Remove-Item -LiteralPath .doc-dev/sessions/unrelated.json
     $null = & "$scripts/git.ps1" ensure -ProjectRoot $root
     Set-Content -LiteralPath test.log -Value 'first'
@@ -122,12 +156,17 @@ try {
         }
     }
     'PASS interrupted claim, duplicate consumption, wrong owner, damaged and oversized data'
+} catch {
+    $testFailed = $true
+    throw
 } finally {
-    Pop-Location
-    $env:CODEX_THREAD_ID = $original
-    $actual = Get-Item -LiteralPath $root -Force
-    if ($actual.FullName -ne $root -or $actual.Name -notlike 'doc-dev-runtime-*' -or
-        $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
-        ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected runtime fixture location' }
-    Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    Invoke-TestCleanup -FixturePath $root -TestFailed $testFailed -Cleanup {
+        Pop-Location
+        $env:CODEX_THREAD_ID = $original
+        $actual = Get-Item -LiteralPath $root -Force
+        if ($actual.FullName -ne $root -or $actual.Name -notlike 'doc-dev-runtime-*' -or
+            $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+            ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected runtime fixture location' }
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    }
 }

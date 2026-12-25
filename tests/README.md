@@ -28,6 +28,12 @@ state.ps1 和 snapshot.ps1 可加 `-CheckJunction`，需要允许在临时目录
 
 [V0.1 示例交接演练](log-count/docs/tasks/log-count/RECOVERY.md)保留原始结果。请在独立副本重演，避免打开已归档任务。
 
+## 维护回归
+
+- [收尾](finish.ps1)验证索引与仅 HEAD 跟踪、旧绑定和控制台编码。[恢复](runtime.ps1)模拟取锁前改绑、同任务重绑、锁竞争和非 Git 身份差异。[快照](snapshot.ps1)验证缺少 STATE 时拒绝创建但可继续检查。
+- [安装](install.ps1)核对仅 Hook 变化、格式变化、写入中断及固定提交重试。[资源](resources.ps1)覆盖严格模式下的协议响应与标准错误摘要。
+- [测试辅助函数](test-common.ps1)仅供测试使用。resources、delivery、snapshot-cleanup、runtime 和 finish 的外层清理保留首错并报告残留位置。运行 resources 可检查主体与清理成败的四种组合。
+
 ## V0.3 候选验收
 
 在带历史标签的干净本地副本运行上述套件。先核对 `git status --short`、`git rev-parse HEAD:skills/doc-dev` 和工具版本。安装与资源测试从 Git 读取文件，确保候选 Skill、配置和安装脚本均在该副本的 HEAD 中。不要在正式安装目录做升级演练。全局探针单独按需运行。

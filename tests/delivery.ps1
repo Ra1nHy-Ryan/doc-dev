@@ -1,3 +1,4 @@
+. "$PSScriptRoot/test-common.ps1"
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -17,6 +18,7 @@ function Get-DeliveryFailure([scriptblock]$Operation) {
 $fixture = [IO.Directory]::CreateTempSubdirectory('doc-dev-delivery-')
 $testRoot = $fixture.FullName
 $trace = $env:GIT_TRACE
+$testFailed = $false
 try {
     $null = & $gitHelper ensure -ProjectRoot $testRoot
     $fixtureHooks = $fixture.CreateSubdirectory('.git/delivery-hooks').FullName
@@ -125,11 +127,16 @@ try {
     Assert-Delivery ($again.result -ceq 'no-changes' -and $again.head -ceq $delivered[0]) 'Repeated delivery did not return the verified HEAD as parseable JSON.'
     Assert-Delivery ((Invoke-DocGit $testRoot @('diff','--cached','--binary')).stdout -ceq $before) 'Delivery altered unrelated staged edits.'
     'PASS lost delivery result reconciles to the verified commit without a duplicate'
+} catch {
+    $testFailed = $true
+    throw
 } finally {
-    $env:GIT_TRACE = $trace
-    $actual = Get-Item -LiteralPath $testRoot -Force
-    if ($actual.FullName -ne $testRoot -or $actual.Name -notlike 'doc-dev-delivery-*' -or
-        $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
-        ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected delivery fixture location' }
-    Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    Invoke-TestCleanup -FixturePath $testRoot -TestFailed $testFailed -Cleanup {
+        $env:GIT_TRACE = $trace
+        $actual = Get-Item -LiteralPath $testRoot -Force
+        if ($actual.FullName -ne $testRoot -or $actual.Name -notlike 'doc-dev-delivery-*' -or
+            $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+            ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected delivery fixture location' }
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    }
 }

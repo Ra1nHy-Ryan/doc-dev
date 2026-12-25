@@ -1,3 +1,4 @@
+. "$PSScriptRoot/test-common.ps1"
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $installer = "$PSScriptRoot/../tools/install.ps1"
@@ -30,9 +31,39 @@ function Invoke-DoctorFixtureReply([string]$InputText) {
     finally { $reader.Dispose() }
 }
 
+# Both errors must stay visible. A cleanup-only failure still fails the suite.
+foreach ($bodyFails in $false,$true) {
+    foreach ($cleanupFails in $false,$true) {
+        $saved = [Console]::Error
+        $diagnostics = [IO.StringWriter]::new()
+        $observed = $null
+        try {
+            [Console]::SetError($diagnostics)
+            try {
+                if ($bodyFails) { throw 'primary' }
+            } finally {
+                Invoke-TestCleanup -FixturePath 'test-path' -TestFailed $bodyFails -Cleanup {
+                    if ($cleanupFails) { throw 'secondary' }
+                }
+            }
+        } catch { $observed = $_.Exception.Message }
+        finally {
+            [Console]::SetError($saved)
+            $text = $diagnostics.ToString()
+            $diagnostics.Dispose()
+        }
+        $expected = if ($bodyFails) { 'primary' } elseif ($cleanupFails) { 'secondary' }
+        if ($observed -cne $expected -or (($bodyFails -and $cleanupFails) -ne ($text -match 'test-path.*secondary'))) {
+            throw "Wrong cleanup result for body=$bodyFails cleanup=$cleanupFails"
+        }
+    }
+}
+'PASS cleanup success, primary failure, cleanup-only failure and double failure'
+
 $fixture = [IO.Directory]::CreateTempSubdirectory('doc-dev-resources-').FullName
 $oldThread = $env:CODEX_THREAD_ID
 $oldCodexHome = $env:CODEX_HOME
+$testFailed = $false
 try {
     $partialPath = Join-Path $fixture 'partial.tmp'
     $partial = Invoke-WithCleanupFault {
@@ -173,12 +204,17 @@ try {
         throw 'Doctor lost the original failure or included raw stderr'
     }
     'PASS doctor summarizes only completed and recognized stderr without exposing process output'
+} catch {
+    $testFailed = $true
+    throw
 } finally {
-    $env:CODEX_THREAD_ID = $oldThread
-    $env:CODEX_HOME = $oldCodexHome
-    $actual = Get-Item -LiteralPath $fixture -Force
-    if ($actual.FullName -ne $fixture -or $actual.Name -notlike 'doc-dev-resources-*' -or
-        $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
-        ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected resource fixture location' }
-    Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    Invoke-TestCleanup -FixturePath $fixture -TestFailed $testFailed -Cleanup {
+        $env:CODEX_THREAD_ID = $oldThread
+        $env:CODEX_HOME = $oldCodexHome
+        $actual = Get-Item -LiteralPath $fixture -Force
+        if ($actual.FullName -ne $fixture -or $actual.Name -notlike 'doc-dev-resources-*' -or
+            $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+            ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected resource fixture location' }
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    }
 }

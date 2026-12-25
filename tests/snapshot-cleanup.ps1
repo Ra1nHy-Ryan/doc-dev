@@ -1,3 +1,4 @@
+. "$PSScriptRoot/test-common.ps1"
 # Exercise per-snapshot retention and failure reporting in a private fixture.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -9,6 +10,7 @@ $fixture = [IO.Directory]::CreateTempSubdirectory('doc-dev-snapshot-cleanup-')
 $root = $fixture.FullName
 $originalThread = $env:CODEX_THREAD_ID
 Push-Location -LiteralPath $root
+$testFailed = $false
 try {
     $env:CODEX_THREAD_ID = $null
     $null = & "$scripts/git.ps1" ensure -ProjectRoot $root
@@ -109,12 +111,17 @@ try {
     }
     Assert-SnapshotFailure
     'PASS failed staging cleanup reports separately and preserves the original snapshot failure'
+} catch {
+    $testFailed = $true
+    throw
 } finally {
-    Pop-Location
-    $env:CODEX_THREAD_ID = $originalThread
-    $actual = Get-Item -LiteralPath $root -Force
-    if ($actual.FullName -ne $root -or $actual.Name -notlike 'doc-dev-snapshot-cleanup-*' -or
-        $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
-        ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected snapshot test fixture location' }
-    Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    Invoke-TestCleanup -FixturePath $root -TestFailed $testFailed -Cleanup {
+        Pop-Location
+        $env:CODEX_THREAD_ID = $originalThread
+        $actual = Get-Item -LiteralPath $root -Force
+        if ($actual.FullName -ne $root -or $actual.Name -notlike 'doc-dev-snapshot-cleanup-*' -or
+            $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+            ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected snapshot test fixture location' }
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    }
 }

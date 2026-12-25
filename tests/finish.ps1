@@ -1,3 +1,4 @@
+. "$PSScriptRoot/test-common.ps1"
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $scripts = (Resolve-Path "$PSScriptRoot/../skills/doc-dev/scripts").ProviderPath
@@ -18,6 +19,7 @@ $previous = $env:CODEX_THREAD_ID
 foreach ($git in $false,$true) {
     $root = [IO.Directory]::CreateTempSubdirectory('doc-dev-finish-').FullName
     Push-Location -LiteralPath $root
+    $testFailed = $false
     try {
         $env:CODEX_THREAD_ID = 'one'
         if ($git) {
@@ -109,13 +111,18 @@ foreach ($git in $false,$true) {
         Assert-FinishRejected $done 'Missing'
         if ($git) { Assert-Finish ((Get-FileHash .git/info/exclude).Hash -ceq $exclude) 'Git exclude changed' }
         "PASS Git=$git completion, contention, reopen, rebind, failed unbind, retry and isolation"
+    } catch {
+        $testFailed = $true
+        throw
     } finally {
-        Pop-Location
-        $env:CODEX_THREAD_ID = $previous
-        $entry = Get-Item -LiteralPath $root -Force
-        if ($entry.FullName -ne $root -or $entry.Name -notlike 'doc-dev-finish-*' -or
-            $entry.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
-            ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe test directory' }
-        Remove-Item -LiteralPath $entry.FullName -Recurse -Force
+        Invoke-TestCleanup -FixturePath $root -TestFailed $testFailed -Cleanup {
+            Pop-Location
+            $env:CODEX_THREAD_ID = $previous
+            $entry = Get-Item -LiteralPath $root -Force
+            if ($entry.FullName -ne $root -or $entry.Name -notlike 'doc-dev-finish-*' -or
+                $entry.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+                ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe test directory' }
+            Remove-Item -LiteralPath $entry.FullName -Recurse -Force
+        }
     }
 }
