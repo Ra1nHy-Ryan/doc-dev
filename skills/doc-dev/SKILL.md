@@ -5,7 +5,7 @@ description: Use for explicit $doc-dev start, status, checkpoint, pause, resume,
 
 # doc-dev · V0.2.2
 
-Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Use the original session cwd as project root. Run the PowerShell 7 helpers by absolute path from there. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
+Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Resolve the [project directory](references/development.md#repository-setup) from the original session cwd before task operations. Run the PowerShell 7 helpers by absolute path from that directory. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
 
 - **start <goal>** — [Start and select a phase](references/workflow.md), [write the documents](references/documentation.md), save a checkpoint and bind. Carry out only the requested work.
 - **status** — Read `& "$scripts/session.ps1" status`, check the relevant evidence and report current work, blockers and next action. No writes or takeover.

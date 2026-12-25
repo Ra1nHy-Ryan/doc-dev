@@ -2,7 +2,10 @@
 
 ## Repository setup
 
-Run `& "$scripts/git.ps1" probe`. Reuse any enclosing worktree, including an existing project's conventions. For a confirmed independent new project without a repository run `& "$scripts/git.ps1" ensure` automatically. Keep the project-local /.doc-dev/ ignored before writing local records. Check with git check-ignore. Never initialize in an uncertain parent directory. Report an unavailable Git or incomplete identity without inventing credentials.
+1. From the initial cwd run `& "$scripts/git.ps1" probe | ConvertFrom-Json`. Pass `-ProjectRoot <directory>` for a user-designated management directory. Use the returned `projectRoot` for task operations. The separate `root` is the enclosing Git worktree, possibly null. By default use its top level. Outside Git, look for valid local task evidence in the current directory and up to eight parents, then fall back to the initial cwd. Resolve ambiguity with the user. Changing cwd, working on a subdirectory or later creating a parent repository never moves a task or extends edit authority.
+2. Reuse any enclosing worktree. A failed probe is not evidence that Git is absent. Only after confirming no repository and a clear boundary, use `& "$scripts/git.ps1" ensure -ProjectRoot $projectRoot` for a requested Git operation requiring initialization or a confirmed independent new project needing version control. Honor prohibitions, skip ensure for ordinary existing projects or exploration. The optional `-NoInit` rejects initialization. Never infer permission to stage, commit, push or add remotes from initialization.
+3. Before an authorized start or explicit takeover run `& "$scripts/git.ps1" prepare -ProjectRoot $projectRoot` at the confirmed directory. When locating or resuming an existing local task, add `-TaskId $id` to probe and prepare to require a matching local STATE before configuration changes. Snapshot save and delivery commit repeat the exclusion check themselves. Run them from the management directory with project-relative paths. No extra exclusion check on queries, ordinary checkpoints or Hooks. Non-Git preparation writes nothing. In Git these four operations may append a precise missing rule to local info/exclude, which linked worktrees can share. If configuration writes are prohibited, use only read-only checks and stop before an operation that would require a change. Never untrack existing data or change shared rules automatically. On conflict or failure, stop affected writes and report the gap. External changes between checks can expose local data.
+4. Before editing inspect staged, unstaged, deleted, renamed and untracked paths using `git --no-optional-locks status --short --untracked-files=all`, both working and cached diffs, and relevant file contents. Preserve existing work. Record affected paths, change types and authorization in the checkpoint when needed. Reread external changes before continuing. Outside Git inspect existing files directly.
 
 ## Milestone work
 
@@ -22,7 +25,7 @@ For a new project, commit once after a milestone passes or once on completion fo
 & "$scripts/git.ps1" commit -Message 'Skip duplicate ISBNs' -Path @('src/import.ts','tests/import.ts','docs/tasks/shelf-import/STATE.md')
 ```
 
-Use a PowerShell array, including related docs and tests as appropriate. Separate mixed edits or leave them untouched and report the issue. Never reset user changes, replace their index, commit secrets or push by default. Verify the resulting commit and remaining changes.
+Use a PowerShell array, including related docs and tests as appropriate. Review whole files against the original evidence. Do not submit paths with existing staged changes or include mixed user edits without explicit authorization. If the rest cannot stand alone, defer delivery. Never reset user changes, replace their index, commit secrets or push by default. Verify the resulting commit and remaining changes.
 
 ## Finish
 

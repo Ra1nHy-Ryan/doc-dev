@@ -2,7 +2,9 @@
 
 function Invoke-DocGit([string]$Root, [string[]]$Arguments, [int[]]$ExpectedExit = @(0), [string]$IndexFile) {
     $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = (Get-Command git -CommandType Application -TotalCount 1).Path
+    $git = Get-Command git -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
+    if (!$git) { throw 'Git executable unavailable. Cannot determine repository status.' }
+    $start.FileName = $git.Path
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.WorkingDirectory = $Root
@@ -46,8 +48,59 @@ function Get-DocGitRoot([string]$Root) {
     if ($result.code -eq 0) {
         return (Resolve-Path -LiteralPath $result.stdout.TrimEnd("`r", "`n")).ProviderPath
     }
-    if ($result.stderr -match '^fatal: not a git repository') { return }
+    if ($result.stderr -cmatch '^fatal: not a git repository \(or any of the parent directories\): \.git$') {
+        # Git can give the same diagnostic for an incomplete repository.
+        for ($dir = [IO.DirectoryInfo]::new($Root); $dir; $dir = $dir.Parent) {
+            if (Test-Path -LiteralPath (Join-Path $dir.FullName '.git') -ErrorAction Stop) {
+                throw 'Cannot determine the Git worktree. An existing .git entry was not recognized.'
+            }
+        }
+        return
+    }
     throw "Cannot determine the Git worktree. $($result.stderr)"
+}
+
+function Assert-DocLocalExclusion([string]$Root, [string]$GitRoot) {
+    $data = Get-DocPath $Root '.doc-dev'
+    if ((Test-Path -LiteralPath $data) -and !(Test-Path -LiteralPath $data -PathType Container)) {
+        throw 'Expected .doc-dev to be a directory.'
+    }
+    $relative = [IO.Path]::GetRelativePath($GitRoot, $data).Replace([IO.Path]::DirectorySeparatorChar, '/')
+    if ([IO.Path]::IsPathRooted($relative) -or $relative -match '^\.\./|[\r\n]') {
+        throw 'Invalid project location for Git exclusion.'
+    }
+    if ((Invoke-DocGit $GitRoot @('ls-files','-z','--',$relative)).stdout) {
+        throw "Git already tracks '$relative'. Review the index before writing local data."
+    }
+    $check = @('check-ignore','-q','--',"$relative/")
+    if ((Invoke-DocGit $GitRoot $check @(0,1)).code -eq 0) { return }
+
+    # Linked worktrees can share this file. Append one anchored literal pattern.
+    $exclude = (Invoke-DocGit $GitRoot @('rev-parse','--path-format=absolute','--git-path','info/exclude')).stdout.TrimEnd("`r","`n")
+    $common = (Invoke-DocGit $GitRoot @('rev-parse','--path-format=absolute','--git-common-dir')).stdout.TrimEnd("`r","`n")
+    $path = Get-DocPath ([IO.Path]::GetFullPath($common)) 'info/exclude'
+    if ($path -cne [IO.Path]::GetFullPath($exclude)) { throw 'Unexpected Git exclude location.' }
+    $pattern = '/' + ($relative -replace '([\\*?\[\]])', '\$1') + '/'
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+    $stream = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'Read')
+    try {
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true, 1024, $true)
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($line -ceq $pattern) { throw "Existing Git exclude rule for '$relative' is ineffective." }
+            }
+        } finally { $reader.Dispose() }
+        $prefix = ''
+        if ($stream.Length) {
+            $stream.Position = $stream.Length - 1
+            if ($stream.ReadByte() -ne 10) { $prefix = "`n" }
+        }
+        $bytes = [Text.Encoding]::UTF8.GetBytes("$prefix$pattern`n")
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Dispose() }
+    if ((Invoke-DocGit $GitRoot $check @(0,1)).code) {
+        throw "Git exclusion failed for '$relative'. Check conflicting rules before continuing."
+    }
 }
 
 function Get-DocGitHead([string]$Root) {

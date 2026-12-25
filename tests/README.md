@@ -4,6 +4,8 @@
 
 | 命令 | 验证范围 |
 |---|---|
+| `pwsh -NoProfile -File tests/project-root.ps1` | 非 Git 本地任务定位、绑定与重名冲突、上层中途建库、缺少 Git、仓库异常和模拟访问失败 |
+| `pwsh -NoProfile -File tests/project.ps1` | 初始化边界、精确排除规则、已有跟踪、关联工作树、配置冲突、暂停与交付前保护现有修改 |
 | `pwsh -NoProfile -File tests/state.ps1` | JSON 类型、修订冲突、文件完整性、旧版接手、阶段独立，以及最终提交失败后保留绑定、重试和完成解绑 |
 | `pwsh -NoProfile -File tests/snapshot.ps1` | Git 与 Hook 对无仓库、尚无提交、正常及异常 HEAD 的处理，已有暂存、失败恢复、忽略目录、补丁应用和损坏检测 |
 | `pwsh -NoProfile -File tests/hook-config.ps1` | 对照发布模板和 doctor 的预期，检查事件、命令、入口脚本、匹配规则、超时、异步设置及上下文上限 |
@@ -13,7 +15,7 @@
 | `pwsh -NoProfile -File tests/install.ps1` | 临时从 V0.1 和 V0.2 分别升至 HEAD 再回退，核对私改保护、用户信任提示、文件和 Hook 配置。可用 `-Revision v0.2.2` 指定版本 |
 | `node tests/probe.mjs` | 调用候选 doctor 检测实际 Codex 加载路径、重复规则、启用和信任状态。需要访问本机状态库 |
 
-前两个测试可加 `-CheckJunction`，需要允许在临时目录创建 Windows 目录联接。生命周期测试锁定 CLI 版本，只在临时配置中设置测试信任。断言涵盖 PreCompact 记录写入和 SessionStart 上下文到达请求，线上模型的后续行为需要在实际任务中观察。
+state.ps1 和 snapshot.ps1 可加 `-CheckJunction`，需要允许在临时目录创建 Windows 目录联接。生命周期测试锁定 CLI 版本，只在临时配置中设置测试信任。断言涵盖 PreCompact 记录写入和 SessionStart 上下文到达请求，线上模型的后续行为需要在实际任务中观察。
 
 全局探针在存在待审核规则时会返回退出码 1。先看 issues，分清配置错误、访问失败和缺少用户信任。不要为通过测试自动写入信任。
 

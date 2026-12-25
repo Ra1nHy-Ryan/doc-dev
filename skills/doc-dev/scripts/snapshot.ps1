@@ -110,6 +110,7 @@ function Save-DocSnapshot([string]$Root, [string]$Task, [string[]]$Paths) {
     $gitRoot = Get-DocGitRoot $Root
     if (!$gitRoot) { throw 'Pause snapshots require the project Git worktree.' }
     $head = Get-DocGitHead $Root
+    Assert-DocLocalExclusion $Root $gitRoot
     $id = [DateTime]::UtcNow.ToString("yyyyMMdd'T'HHmmssfffffff'Z'", [cultureinfo]::InvariantCulture) + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
     $relativeSnapshot = ".doc-dev/snapshots/$Task/$id"
     $destination = Get-DocPath $Root $relativeSnapshot
