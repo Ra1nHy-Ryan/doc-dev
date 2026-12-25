@@ -122,9 +122,10 @@ try {
 
     $conflicting = Join-Path $blocked '.gitignore'
     [IO.File]::WriteAllText($conflicting, "!/.doc-dev/`n")
-    Assert-ProjectRejected { & $gitHelper prepare -ProjectRoot $blocked } 'exclusion failed'
+    $excludePathPattern = [regex]::Escape([IO.Path]::GetFullPath($exclude))
+    Assert-ProjectRejected { & $gitHelper prepare -ProjectRoot $blocked } "exclusion failed.*was appended to '$excludePathPattern'.*ineffective.*\.gitignore was unchanged"
     $afterConflict = [IO.File]::ReadAllText($exclude)
-    Assert-ProjectRejected { & $gitHelper prepare -ProjectRoot $blocked } 'ineffective'
+    Assert-ProjectRejected { & $gitHelper prepare -ProjectRoot $blocked } "existing Git exclude rule.*'$excludePathPattern'.*ineffective.*No rule was appended"
     Assert-ProjectTest ([IO.File]::ReadAllText($exclude) -ceq $afterConflict) 'Repeated a conflicting rule.'
     Assert-ProjectTest ([IO.File]::ReadAllText($conflicting) -ceq "!/.doc-dev/`n") 'Overrode a project rule.'
     'PASS ineffective rule reported without repeat appends'

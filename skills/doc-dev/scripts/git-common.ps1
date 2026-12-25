@@ -87,7 +87,9 @@ function Assert-DocLocalExclusion([string]$Root, [string]$GitRoot) {
         $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true, 1024, $true)
         try {
             while ($null -ne ($line = $reader.ReadLine())) {
-                if ($line -ceq $pattern) { throw "Existing Git exclude rule for '$relative' is ineffective." }
+                if ($line -ceq $pattern) {
+                    throw "Existing Git exclude rule '$pattern' in '$path' is ineffective. No rule was appended on this attempt. Check conflicting Git ignore rules."
+                }
             }
         } finally { Close-DocResource $reader }
         $prefix = ''
@@ -99,7 +101,7 @@ function Assert-DocLocalExclusion([string]$Root, [string]$GitRoot) {
         $stream.Write($bytes, 0, $bytes.Length)
     } finally { Close-DocResource $stream }
     if ((Invoke-DocGit $GitRoot $check @(0,1)).code) {
-        throw "Git exclusion failed for '$relative'. Check conflicting rules before continuing."
+        throw "Git exclusion failed for '$relative'. Rule '$pattern' was appended to '$path' but is ineffective. Project .gitignore was unchanged. Check conflicting Git ignore rules before continuing."
     }
 }
 

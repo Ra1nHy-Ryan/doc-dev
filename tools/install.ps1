@@ -95,7 +95,7 @@ function Write-ReleaseFile([string]$Path,[string]$Blob,[string]$OldHash) {
 }
 
 $release = Get-Release $Revision
-$prior = if ($FromRevision) { Get-Release $FromRevision } else { @{ files=@{}; rules=@{} } }
+$prior = if ($FromRevision) { Get-Release $FromRevision } else { @{ commit=$null; files=@{}; rules=@{} } }
 Assert-PlainPath $dest
 Assert-PlainPath $configPath
 $changes = @()
@@ -144,35 +144,50 @@ foreach ($event in 'SessionStart','PreCompact') {
     if ($groups.Count) { $config.hooks[$event]=$groups } else { $config.hooks.Remove($event) }
 }
 $newConfig = ($config | ConvertTo-Json -Depth 100) + [Environment]::NewLine
+$hooksChanged = $oldConfig -cne $newConfig
 if (!$CheckOnly) {
-    foreach ($file in $changes) {
-        if ($file.blob) { Write-ReleaseFile $file.path $file.blob $file.old }
-    }
-    $tmp = "$configPath.$([guid]::NewGuid()).tmp"
-    $bytes = [Text.Encoding]::UTF8.GetBytes($newConfig)
-    $stream = [IO.File]::Open($tmp,'CreateNew','Write','None')
     try {
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Dispose()
-        $stream = $null
-        $now = if (Test-Path -LiteralPath $configPath) { [IO.File]::ReadAllText($configPath) } else { '{}' }
-        if ($now -cne $oldConfig) { throw 'hooks.json changed during deployment.' }
-        if ($oldConfig -cne $newConfig) {
-            [IO.File]::Move($tmp,$configPath,$true)
-            $tmp = $null
+        foreach ($file in $changes) {
+            if ($file.blob) { Write-ReleaseFile $file.path $file.blob $file.old }
         }
-    } finally {
-        Close-InstallStream $stream $tmp
-        Remove-InstallTemp $tmp
-    }
-    foreach ($file in $changes) {
-        if (!$file.blob) {
-            if ((Get-LocalHash $file.path) -ne $file.old) { throw "Changed file $($file.path)" }
-            Remove-Item -LiteralPath $file.path
+        $tmp = "$configPath.$([guid]::NewGuid()).tmp"
+        $bytes = [Text.Encoding]::UTF8.GetBytes($newConfig)
+        $stream = [IO.File]::Open($tmp,'CreateNew','Write','None')
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Dispose()
+            $stream = $null
+            $now = if (Test-Path -LiteralPath $configPath) { [IO.File]::ReadAllText($configPath) } else { '{}' }
+            if ($now -cne $oldConfig) { throw 'hooks.json changed during deployment.' }
+            if ($hooksChanged) {
+                [IO.File]::Move($tmp,$configPath,$true)
+                $tmp = $null
+            }
+        } finally {
+            Close-InstallStream $stream $tmp
+            Remove-InstallTemp $tmp
         }
-    }
-    foreach ($name in $release.files.Keys) {
-        if ((Get-LocalHash (Join-Path $target $name)) -ne $release.files[$name]) { throw "Installation mismatch $name" }
+        foreach ($file in $changes) {
+            if (!$file.blob) {
+                if ((Get-LocalHash $file.path) -ne $file.old) { throw "Changed file $($file.path)" }
+                Remove-Item -LiteralPath $file.path
+            }
+        }
+        foreach ($name in $release.files.Keys) {
+            if ((Get-LocalHash (Join-Path $target $name)) -ne $release.files[$name]) { throw "Installation mismatch $name" }
+        }
+    } catch {
+        $fromOption = if ($prior.commit) { " -FromRevision $($prior.commit)" } else { '' }
+        try {
+            [Console]::Error.WriteLine(
+                "doc-dev: installation under '$dest' may be partially updated. Pause use of this installation. " +
+                "Resolve the failure, then rerun this installer with the same -CodexHome and fixed revisions " +
+                "-Revision $($release.commit)$fromOption. Run with -CheckOnly first, then apply and verify the files and Hooks.")
+        } catch {
+            # Preserve the installation error if the diagnostic stream is unavailable.
+        }
+        throw
     }
 }
-[ordered]@{commit=$release.commit;directory=$target;checkOnly=[bool]$CheckOnly;files=$release.files.Count;changes=$changes.Count;events=@($release.rules.Keys)} | ConvertTo-Json -Compress
+[ordered]@{commit=$release.commit;directory=$target;checkOnly=[bool]$CheckOnly;files=$release.files.Count
+    changes=$changes.Count;hooksChanged=$hooksChanged;events=@($release.rules.Keys)} | ConvertTo-Json -Compress

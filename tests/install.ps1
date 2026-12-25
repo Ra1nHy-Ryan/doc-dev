@@ -62,6 +62,57 @@ function Assert-ProtectedFiles([string]$Operation) {
     if ($registered.PostToolUse.Count -ne 1) { throw "$Operation duplicated an unrelated rule" }
 }
 
+function Assert-InstallFailure([string]$Fault, [string]$SourceCommit, [string]$TargetCommit, [string]$ExpectedError) {
+    $errorLog = [IO.StringWriter]::new()
+    $savedStderr = [Console]::Error
+    $failure = $null
+    $exportCount = [ref]0
+    $gitApplication = (Get-Command git -CommandType Application -TotalCount 1).Source
+    function git {
+        if (($args -contains 'hash-object') -and $args[-1].EndsWith('.tmp')) {
+            $exportCount.Value++
+            if ($Fault -eq 'partial' -and $exportCount.Value -eq 2) {
+                $global:LASTEXITCODE = 9
+                return
+            }
+            if ($Fault -eq 'hooks' -and $exportCount.Value -eq 1) {
+                [IO.File]::AppendAllText($hooks, [Environment]::NewLine)
+            }
+        }
+        & $gitApplication @args
+    }
+    try {
+        [Console]::SetError($errorLog)
+        try { $null = & $install -CodexHome $testHome -FromRevision v0.2.2 -Revision $Revision }
+        catch { $failure = $_.Exception.Message }
+        $diagnostic = $errorLog.ToString()
+        if ($failure -notmatch $ExpectedError -or !$diagnostic.Contains('may be partially updated') -or
+            !$diagnostic.Contains($testHome) -or !$diagnostic.Contains("-Revision $TargetCommit") -or
+            !$diagnostic.Contains("-FromRevision $SourceCommit") -or !$diagnostic.Contains('-CheckOnly')) {
+            throw "First error or fixed revision retry instructions missing. $failure $diagnostic"
+        }
+    } finally {
+        [Console]::SetError($savedStderr)
+        $errorLog.Dispose()
+    }
+}
+
+function Assert-HookOnlyUpdate([string]$TargetCommit, [string]$Scenario) {
+    $before = @(Get-FileInventory $testHome)
+    $preview = & $install -CodexHome $testHome -Revision $TargetCommit -CheckOnly | ConvertFrom-Json
+    if ($preview.changes -ne 0 -or $preview.hooksChanged -isnot [bool] -or !$preview.hooksChanged) {
+        throw "$Scenario did not report a Hook-only change"
+    }
+    Assert-FileInventory $testHome $before "$Scenario preview"
+    $apply = & $install -CodexHome $testHome -Revision $TargetCommit | ConvertFrom-Json
+    $repeat = & $install -CodexHome $testHome -Revision $TargetCommit -CheckOnly | ConvertFrom-Json
+    if ($apply.changes -ne 0 -or !$apply.hooksChanged -or $repeat.changes -ne 0 -or $repeat.hooksChanged -cne $false) {
+        throw "$Scenario apply or repeat preview differed from the expected Hook change"
+    }
+    Assert-TwoHookInstall
+    Assert-ProtectedFiles $Scenario
+}
+
 try {
     $env:CODEX_HOME = $testHome
     $env:CODEX_THREAD_ID = $null
@@ -105,10 +156,14 @@ Keep the current task checkpoint.
 
     $base = & $install -CodexHome $testHome -Revision v0.1 | ConvertFrom-Json
     if ($base.files -ne 14) { throw 'Unexpected baseline' }
-    $null = & $install -CodexHome $testHome -FromRevision v0.1 -Revision $Revision -CheckOnly
+    $plan = & $install -CodexHome $testHome -FromRevision v0.1 -Revision $Revision -CheckOnly | ConvertFrom-Json
+    if (!$plan.hooksChanged -or $plan.changes -le 0) { throw 'Initial upgrade did not report mixed changes' }
     if (Test-Path -LiteralPath "$live/README.md") { throw 'Dry run wrote files' }
     [IO.File]::WriteAllText("$live/local.txt",'unmanaged')
     $candidate = & $install -CodexHome $testHome -FromRevision v0.1 -Revision $Revision | ConvertFrom-Json
+    if ($candidate.hooksChanged -ne $plan.hooksChanged -or $candidate.changes -ne $plan.changes) {
+        throw 'Initial upgrade differed from the preview'
+    }
     Assert-TwoHookInstall
     Assert-Doctor
     $readme = Join-Path $live 'README.md'
@@ -160,14 +215,15 @@ Keep the current task checkpoint.
         Assert-ProtectedFiles "$baseline upgrade check"
 
         $installed = & $install -CodexHome $testHome -FromRevision $baseline -Revision $Revision | ConvertFrom-Json
-        if ($installed.commit -cne $plan.commit -or $installed.changes -ne $plan.changes) {
+        if ($installed.commit -cne $plan.commit -or $installed.changes -ne $plan.changes -or
+            $installed.hooksChanged -ne $plan.hooksChanged) {
             throw "$baseline upgrade differed from the check"
         }
         Assert-TwoHookInstall
         Assert-ProtectedFiles "$baseline upgrade"
         $candidateFiles = @(Get-FileInventory $testHome)
         $check = & $install -CodexHome $testHome -Revision $Revision -CheckOnly | ConvertFrom-Json
-        if ($check.changes -ne 0) { throw "$baseline upgrade did not install all candidate files" }
+        if ($check.changes -ne 0 -or $check.hooksChanged -cne $false) { throw "$baseline upgrade did not install all candidate files and Hooks" }
         Assert-FileInventory $testHome $candidateFiles 'Candidate installation check'
         Assert-Doctor
         Assert-ProtectedFiles 'Candidate doctor'
@@ -188,6 +244,31 @@ Keep the current task checkpoint.
         $from = $baseline
         "PASS $baseline -> $($installed.commit) -> $baseline, check-only and rollback hashes, trust, unrelated hooks and project data verified"
     }
+
+    $sourceCommit = git -C "$PSScriptRoot/.." rev-parse --verify 'v0.2.2^{commit}'
+    if ($LASTEXITCODE) { throw 'Cannot resolve the interrupted installation test baseline' }
+    $targetCommit = $candidate.commit
+    $start = & $install -CodexHome $testHome -FromRevision $sourceCommit -Revision $targetCommit -CheckOnly | ConvertFrom-Json
+    Assert-InstallFailure 'partial' $sourceCommit $targetCommit '^Cannot hash .*\.tmp$'
+    $rest = & $install -CodexHome $testHome -FromRevision $sourceCommit -Revision $targetCommit -CheckOnly | ConvertFrom-Json
+    if ($rest.changes -le 0 -or $rest.changes -ge $start.changes) { throw 'Retry did not recognize the already updated file' }
+    Assert-ProtectedFiles 'Partial installation'
+
+    Assert-InstallFailure 'hooks' $sourceCommit $targetCommit '^hooks\.json changed during deployment\.$'
+    $rest = & $install -CodexHome $testHome -FromRevision $sourceCommit -Revision $targetCommit -CheckOnly | ConvertFrom-Json
+    if ($rest.changes -ne 0 -or !$rest.hooksChanged) { throw 'Retry did not recognize that only Hook changes remain' }
+    $retry = & $install -CodexHome $testHome -FromRevision $sourceCommit -Revision $targetCommit | ConvertFrom-Json
+    if ($retry.changes -ne 0 -or !$retry.hooksChanged) { throw 'Fixed revision retry did not apply the remaining Hook change' }
+    Assert-TwoHookInstall
+    Assert-ProtectedFiles 'Fixed revision retry'
+
+    [IO.File]::AppendAllText($hooks, [Environment]::NewLine)
+    Assert-HookOnlyUpdate $targetCommit 'Format-only Hook change'
+    $configWithoutPreCompact = [IO.File]::ReadAllText($hooks) | ConvertFrom-Json -AsHashtable
+    $configWithoutPreCompact.hooks.Remove('PreCompact')
+    [IO.File]::WriteAllText($hooks, ($configWithoutPreCompact | ConvertTo-Json -Depth 100))
+    Assert-HookOnlyUpdate $targetCommit 'Missing PreCompact rule'
+    'PASS fixed revision retry after export and Hook failures, including Hook-only preview'
 } finally {
     $env:CODEX_HOME = $originalHome
     $env:CODEX_THREAD_ID = $originalThread

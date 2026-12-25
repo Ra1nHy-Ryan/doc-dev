@@ -83,6 +83,10 @@ The installer checks files against the version manifest and preserves unrelated 
 
 Use a committed candidate hash and a separate Codex directory for an isolated trial. Pass `-CodexHome` and `-CheckOnly` to preview the installation. When upgrading from stable, also pass the installed release as `-FromRevision`. See the [test guide](tests/README.md) for the rehearsal.
 
+In the preview, `changes` counts changed Skill files. `hooksChanged` indicates whether the installer would replace `hooks.json`, including formatting changes. After a successful install, it reports whether the file was replaced. No update is needed when both fields indicate no changes.
+
+If an install fails during writes or the process is stopped, pause use of that installation and investigate the failure. Forced termination can prevent a diagnostic from appearing. After resolving the issue, preview again with the same Codex directory and the original source and target commit hashes. Keep the target fixed if `HEAD` has moved. Review the remaining Skill and Hook changes, apply them, then check the preview and verify the loaded rules and trust status.
+
 V0.3 switches directly to the new formats and preserves older tasks and snapshots for manual review. To continue older work, check shared documents, the workspace, and history, then establish a new checkpoint after verifying task ownership and authorization. Older snapshots are available for manual reference. Recovery skips automatic conversion and application. Rolling back the installation switches the skill and its hook rules while keeping project data in place. Preserve unfinished work and needed records separately if you plan to reopen them in another version.
 
 ## Verification and design

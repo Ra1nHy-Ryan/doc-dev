@@ -79,6 +79,10 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 
 安装器按版本清单核对文件，保留无关文件和规则。遇到未识别的本机修改时先核对差异。切换版本后重新检查 Hook。V0.1 只保留 SessionStart，可用 `git show v0.1:tests/probe.mjs | node --input-type=module` 检查。
 
+预检结果中，`changes` 是 Skill 文件变更数，`hooksChanged` 表示按当前文件内容是否需要替换 `hooks.json`，仅格式变化也计入。安装成功时，`hooksChanged` 表示本次是否替换了该文件。只有两项均无变化时才无需更新。
+
+若安装写入中途失败或进程被终止，先暂停使用该安装并检查失败原因。进程被强制终止时可能来不及输出提示。解决问题后，使用同一 Codex 目录以及原来的源和目标提交哈希重新预检，避免以变动后的 `HEAD` 重试。核对剩余文件和 Hook 变更后执行安装。最后再次预检并核验实际加载和信任状态。
+
 ## V0.3 候选版升级说明
 
 隔离试用使用已提交的候选哈希和单独的 Codex 目录。预检时提供 `-CodexHome` 和 `-CheckOnly`，从稳定版升级时还需传入实际已安装版本作为 `-FromRevision`。具体演练见[测试与复现](tests/README.md)。
