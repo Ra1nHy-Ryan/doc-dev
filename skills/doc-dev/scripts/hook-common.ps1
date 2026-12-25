@@ -78,7 +78,7 @@ function Read-DocHookSnapshot([string]$Path, [string]$Root, $Binding) {
     # A newer timestamp alone cannot identify a particular compaction.
     $created = [DateTimeOffset]::Parse($Binding.createdAt, [Globalization.CultureInfo]::InvariantCulture)
     if ([IO.File]::GetLastWriteTimeUtc($Path) -lt $created.UtcDateTime) { throw 'Runtime predates binding' }
-    return Read-DocRuntimeRecord $Path $Root $Binding.sessionId $Binding.taskId
+    return Read-DocRuntimeRecord -Path $Path -Root $Root -Thread $Binding.sessionId -Task $Binding.taskId
 }
 
 function Read-DocRuntimeRecord([string]$Path, [string]$Root, [string]$Thread, [string]$Task) {

@@ -157,9 +157,9 @@ if ($Action -eq 'save') {
         if ((Get-DocState $workingRoot $TaskId).status -ceq 'completed') {
             throw 'Completed tasks cannot save a pause snapshot.'
         }
-        Save-DocSnapshot $workingRoot $TaskId $Path | ConvertTo-Json -Depth 5 -Compress
+        Save-DocSnapshot -Root $workingRoot -Task $TaskId -Paths $Path | ConvertTo-Json -Depth 5 -Compress
     } finally { Close-DocResource $guard }
 } else {
     if ($Path) { throw 'Check reads the paths listed in the snapshot.' }
-    Compare-DocSnapshot $workingRoot $TaskId $SnapshotId | ConvertTo-Json -Depth 5 -Compress
+    Compare-DocSnapshot -Root $workingRoot -Task $TaskId -Id $SnapshotId | ConvertTo-Json -Depth 5 -Compress
 }

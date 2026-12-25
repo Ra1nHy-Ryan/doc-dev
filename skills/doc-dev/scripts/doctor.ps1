@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
 . "$PSScriptRoot/doctor-hooks.ps1"
 $root = (Get-Location).ProviderPath
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
@@ -21,20 +22,10 @@ function Send-Request($method,$params,$id) {
     if ($id) { $request.id=$id }
     $proc.StandardInput.WriteLine(($request | ConvertTo-Json -Compress -Depth 8))
 }
-function Read-Reply($id) {
-    while ($true) {
-        $left = 20000 - [int]$clock.ElapsedMilliseconds
-        if ($left -le 0) { throw "Timeout checking Codex ($id)" }
-        $line = $proc.StandardOutput.ReadLineAsync().WaitAsync([timespan]::FromMilliseconds($left)).GetAwaiter().GetResult()
-        if (!$line) { throw 'Codex app-server stopped. Check access to the Codex state database.' }
-        $reply = $line | ConvertFrom-Json -AsHashtable
-        if ($reply.id -ne $id) { continue }
-        if ($reply.error) { throw $reply.error.message }
-        return $reply.result
-    }
-}
 $proc = [Diagnostics.Process]::new()
 $started = $false
+$requestFailed = $false
+$stderr = $null
 try {
     $info = $proc.StartInfo
     $info.FileName = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
@@ -47,43 +38,51 @@ try {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $started = $proc.Start()
     $stderr = $proc.StandardError.ReadToEndAsync()
+    # Identifies this diagnostics client independently of the Skill release.
     Send-Request initialize @{clientInfo=@{name='doc_dev_check';version='0.2'}} 1
-    $null = Read-Reply 1
+    $null = Read-DocDoctorReply $proc.StandardOutput $clock 1
     Send-Request initialized @{} $null
     Send-Request 'skills/list' @{cwds=@($root)} 2
-    $skills = Read-Reply 2
+    $skills = Read-DocDoctorReply $proc.StandardOutput $clock 2
     Send-Request 'hooks/list' @{cwds=@($root)} 3
-    $hooks = Read-Reply 3
-    foreach ($row in @($skills.data) + @($hooks.data)) {
-        foreach ($err in $row.errors) {
+    $hooks = Read-DocDoctorReply $proc.StandardOutput $clock 3
+    $skillRows = @(Get-DocDoctorListRow $skills 'skills')
+    $hookRows = @(Get-DocDoctorListRow $hooks 'hooks')
+    foreach ($row in $skillRows + $hookRows) {
+        foreach ($err in $row['errors']) {
             if (($err | ConvertTo-Json -Compress) -match 'doc-dev|hooks\.json') { $report.issues += 'Codex reported a skill or hook loading error' }
         }
     }
-    $found = @($skills.data.skills | Where-Object name -eq 'doc-dev')
+    $found = @(foreach ($row in $skillRows) { $row['skills'] | Where-Object { $_['name'] -eq 'doc-dev' } })
     $report.skill = @($found | Select-Object path,enabled)
-    if ($found.Count -ne 1 -or !$found[0].enabled -or $found[0].path -ne (Join-Path $dir 'SKILL.md')) {
+    if ($found.Count -ne 1 -or !$found[0]['enabled'] -or $found[0]['path'] -ne (Join-Path $dir 'SKILL.md')) {
         $report.issues += 'Expected one enabled doc-dev in the user skill directory'
     }
-    $registered = @($hooks.data.hooks | Where-Object { $_.command -match '[/\\]doc-dev[/\\]' })
+    $registered = @(foreach ($row in $hookRows) { $row['hooks'] | Where-Object { $_['command'] -match '[/\\]doc-dev[/\\]' } })
     $specs = @(Get-DocDoctorHookRules $dir)
     if ($registered.Count -ne $specs.Count) {
         $report.issues += "Expected $($specs.Count) doc-dev handlers, found $($registered.Count)"
     }
     foreach ($spec in $specs) {
-        $event = $spec.eventName
-        $items = @($registered | Where-Object eventName -eq $event)
+        $hookEventName = $spec.eventName
+        $items = @($registered | Where-Object { $_['eventName'] -eq $hookEventName })
         $report.hooks += @($items | Select-Object eventName, enabled, trustStatus, matcher, command)
-        if ($items.Count -ne 1) { $report.issues += "$event missing or duplicated"; continue }
+        if ($items.Count -ne 1) { $report.issues += "$hookEventName missing or duplicated"; continue }
         $item = $items[0]
-        if (!$item.enabled -or $item.matcher -cne $spec.matcher -or $item.command -cne $spec.command -or
-            [bool]$item.async -ne $spec.async -or $item.timeoutSec -ne $spec.timeoutSec -or
+        if (!$item['enabled'] -or $item['matcher'] -cne $spec.matcher -or $item['command'] -cne $spec.command -or
+            [bool]$item['async'] -ne $spec.async -or $item['timeoutSec'] -ne $spec.timeoutSec -or
             !(Test-Path -LiteralPath $spec.scriptPath -PathType Leaf) -or
-            ($null -ne $spec.additionalContextLimit -and $item.additionalContextLimit -ne $spec.additionalContextLimit)) {
-            $report.issues += "$event disabled or unexpected configuration"
+            ($null -ne $spec.additionalContextLimit -and $item['additionalContextLimit'] -ne $spec.additionalContextLimit)) {
+            $report.issues += "$hookEventName disabled or unexpected configuration"
         }
-        if ($item.trustStatus -notin 'trusted','managed') { $report.issues += "$event requires user review" }
+        if ($item['trustStatus'] -notin 'trusted','managed') { $report.issues += "$hookEventName requires user review" }
     }
-} catch { $report.issues += $_.Exception.Message }
-finally { $report.issues += @(Close-DocDoctorProcess $proc $started) }
+} catch {
+    $requestFailed = $true
+    $report.issues += $_.Exception.Message
+} finally {
+    $report.issues += @(Close-DocDoctorProcess $proc $started)
+    if ($requestFailed) { $report.issues += @(Get-DocDoctorStderrSummary $stderr) }
+}
 $report | ConvertTo-Json -Depth 6
 if ($report.issues.Count) { exit 1 }

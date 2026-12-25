@@ -89,7 +89,7 @@ if ($creating) {
     if ([string]::IsNullOrWhiteSpace($Title) -or $Title -match '[\r\n]') { throw 'Expected a single-line title.' }
     $Title = $Title.Trim()
     # Reject an invalid first checkpoint before creating a visible task directory.
-    $bytes = New-DocStateBytes $TaskId $Title $Body $Status $Phase 1
+    $bytes = New-DocStateBytes -Task $TaskId -Heading $Title -Text $Body -Lifecycle $Status -Stage $Phase -Revision 1
 } elseif (!$ExpectedContentHash -or $PSBoundParameters.ContainsKey('Title')) {
     throw 'Updates require ExpectedContentHash and inherit the original title.'
 }
@@ -124,7 +124,7 @@ try {
             Write-DocSaveResult $current 'no-changes'
             return
         }
-        $bytes = New-DocStateBytes $TaskId $Title $Body $Status $Phase ($ExpectedRevision + 1)
+        $bytes = New-DocStateBytes -Task $TaskId -Heading $Title -Text $Body -Lifecycle $Status -Stage $Phase -Revision ($ExpectedRevision + 1)
     }
 
     $temporary = Get-DocPath $root "$relative/.STATE.$([guid]::NewGuid()).tmp"

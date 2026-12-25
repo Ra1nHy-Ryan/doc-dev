@@ -24,6 +24,12 @@ function Invoke-WithCleanupFault([scriptblock]$Operation) {
     }
 }
 
+function Invoke-DoctorFixtureReply([string]$InputText) {
+    $reader = [IO.StringReader]::new($InputText)
+    try { Read-DocDoctorReply $reader ([Diagnostics.Stopwatch]::StartNew()) 2 }
+    finally { $reader.Dispose() }
+}
+
 $fixture = [IO.Directory]::CreateTempSubdirectory('doc-dev-resources-').FullName
 $oldThread = $env:CODEX_THREAD_ID
 $oldCodexHome = $env:CODEX_HOME
@@ -127,6 +133,46 @@ try {
         throw "Malformed doctor report after launch failure $($launch | ConvertTo-Json -Compress)"
     }
     'PASS doctor attempts shutdown after stdin failure and retains ordered diagnostics in JSON'
+
+    $response = @'
+{"method":"notice","params":{}}
+{"id":1,"result":{}}
+{"id":2,"result":{"data":[{"skills":[]}]}}
+'@
+    $rows = @(Get-DocDoctorListRow (Invoke-DoctorFixtureReply $response) 'skills')
+    if ($rows.Count -ne 1 -or $rows[0]['skills'].Count) { throw 'Doctor did not read the successful reply' }
+    foreach ($case in @(
+        @{json='{"id":2,"error":{"message":"Simulated protocol failure"}}'; expected='Simulated protocol failure'}
+        @{json='{"result":{}}'; expected='missing an id'}
+        @{json='{"id":2}'; expected='missing a result'}
+        @{json='{"id":2,"error":{}}'; expected='missing an error message'}
+    )) {
+        $failure = $null
+        try { $null = Invoke-DoctorFixtureReply $case.json }
+        catch { $failure = $_.Exception.Message }
+        if ($failure -notlike "*$($case.expected)*") { throw "Incorrect doctor reply diagnostic for $($case.json)" }
+    }
+    $failure = $null
+    try { $null = Get-DocDoctorListRow @{data=@(@{})} 'skills' }
+    catch { $failure = $_.Exception.Message }
+    if ($failure -notlike '*missing the entries*') { throw 'Missing list entries were treated as an empty list' }
+    'PASS doctor accepts notifications and success and rejects missing required fields under strict mode'
+
+    $pending = [Threading.Tasks.TaskCompletionSource[string]]::new()
+    if (Get-DocDoctorStderrSummary $pending.Task) { throw 'Doctor reported incomplete stderr' }
+    $pending.SetException([IO.IOException]::new('Simulated stderr read failure'))
+    if (Get-DocDoctorStderrSummary $pending.Task) { throw 'Doctor reported failed stderr' }
+    $null = $pending.Task.Exception
+    if (Get-DocDoctorStderrSummary ([Threading.Tasks.Task]::FromResult('PRIVATE_VALUE'))) {
+        throw 'Doctor reported unrecognized stderr'
+    }
+    $summary = Get-DocDoctorStderrSummary ([Threading.Tasks.Task]::FromResult('database is locked at PRIVATE_PATH'))
+    $reportWithSummary = @{issues=@('Original failure', $summary)} | ConvertTo-Json -Compress | ConvertFrom-Json
+    if ($reportWithSummary.issues[0] -cne 'Original failure' -or
+        $reportWithSummary.issues[1] -cne 'Codex app-server stderr indicates a database lock.') {
+        throw 'Doctor lost the original failure or included raw stderr'
+    }
+    'PASS doctor summarizes only completed and recognized stderr without exposing process output'
 } finally {
     $env:CODEX_THREAD_ID = $oldThread
     $env:CODEX_HOME = $oldCodexHome

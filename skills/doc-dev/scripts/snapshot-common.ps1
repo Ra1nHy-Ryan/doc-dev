@@ -140,7 +140,7 @@ function Remove-DocCompletedSnapshots([string]$Root, [string]$Task) {
                 throw 'Unrecognized snapshot entry.'
             }
             $path = Get-DocPath $Root $relative
-            $manifest = Read-DocManifest $path $Task $snapshot.Name
+            $manifest = Read-DocManifest -Directory $path -Task $Task -Id $snapshot.Name
             if ($manifest.head) {
                 if (!$gitRoot -or (Invoke-DocGit $gitRoot @('cat-file','-t',$manifest.head)).stdout.Trim() -cne 'commit') {
                     throw 'Snapshot Git baseline cannot be verified.'

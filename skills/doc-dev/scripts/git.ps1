@@ -97,7 +97,7 @@ if ($GitAction -eq 'ensure' -and !$repoRoot) {
 }
 if ($GitAction -eq 'commit') {
     if (!$repoRoot) { throw 'No Git worktree. Use ensure for a confirmed new independent project.' }
-    Invoke-DocMilestoneCommit $workingRoot $repoRoot $GitMessage $GitPath | ConvertTo-Json -Compress
+    Invoke-DocMilestoneCommit -Root $workingRoot -GitRoot $repoRoot -Message $GitMessage -Paths $GitPath | ConvertTo-Json -Compress
 } else {
     $head = if ($repoRoot) { Get-DocGitHead $managementRoot }
     if ($GitAction -eq 'prepare' -and $repoRoot) {

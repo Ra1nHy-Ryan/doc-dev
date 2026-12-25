@@ -119,36 +119,36 @@ $config = $oldConfig | ConvertFrom-Json -AsHashtable -DateKind String
 if ($config -isnot [Collections.IDictionary]) { throw 'Invalid hooks.json' }
 if (!$config.Contains('hooks')) { $config.hooks = [ordered]@{} }
 if ($config.hooks -isnot [Collections.IDictionary]) { throw 'Invalid hooks configuration' }
-foreach ($event in 'SessionStart','PreCompact') {
+foreach ($hookEventName in 'SessionStart','PreCompact') {
     $groups = @()
-    if ($config.hooks.Contains($event)) {
-        foreach ($group in $config.hooks[$event]) {
+    if ($config.hooks.Contains($hookEventName)) {
+        foreach ($group in $config.hooks[$hookEventName]) {
             $keep = @()
             foreach ($handler in $group.hooks) {
                 if ($handler['command'] -notmatch '[/\\]doc-dev[/\\]') { $keep += $handler; continue }
                 $known = $false
                 foreach ($version in $prior,$release) {
-                    if (!$version.rules.Contains($event)) { continue }
-                    $rule = $version.rules[$event][0]
+                    if (!$version.rules.Contains($hookEventName)) { continue }
+                    $rule = $version.rules[$hookEventName][0]
                     $expected = $rule.hooks[0]
                     if ($group['matcher'] -cne $rule.matcher -or $group.Count -ne 2 -or $handler.Count -ne $expected.Count) { continue }
                     $different = @($expected.Keys | Where-Object { $handler[$_] -cne $expected[$_] })
                     if (!$different.Count) { $known = $true }
                 }
-                if (!$known) { throw "Unrecognized doc-dev handler in $event. Review before changing it." }
+                if (!$known) { throw "Unrecognized doc-dev handler in $hookEventName. Review before changing it." }
             }
             if ($keep.Count) { $group.hooks = $keep; $groups += $group }
         }
     }
-    if ($release.rules.Contains($event)) { $groups += $release.rules[$event] }
-    if ($groups.Count) { $config.hooks[$event]=$groups } else { $config.hooks.Remove($event) }
+    if ($release.rules.Contains($hookEventName)) { $groups += $release.rules[$hookEventName] }
+    if ($groups.Count) { $config.hooks[$hookEventName]=$groups } else { $config.hooks.Remove($hookEventName) }
 }
 $newConfig = ($config | ConvertTo-Json -Depth 100) + [Environment]::NewLine
 $hooksChanged = $oldConfig -cne $newConfig
 if (!$CheckOnly) {
     try {
         foreach ($file in $changes) {
-            if ($file.blob) { Write-ReleaseFile $file.path $file.blob $file.old }
+            if ($file.blob) { Write-ReleaseFile -Path $file.path -Blob $file.blob -OldHash $file.old }
         }
         $tmp = "$configPath.$([guid]::NewGuid()).tmp"
         $bytes = [Text.Encoding]::UTF8.GetBytes($newConfig)
