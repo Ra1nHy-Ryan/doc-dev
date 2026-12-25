@@ -8,24 +8,27 @@ param(
 . "$PSScriptRoot/hook-common.ps1"
 . "$PSScriptRoot/snapshot-common.ps1"
 
-function Assert-Completion {
+function Assert-Completion($Root, $TaskId, $ExpectedRevision, $ExpectedContentHash) {
     $current = Get-DocState $root $TaskId
     if ($current.status -cne 'completed' -or $current.revision -ne $ExpectedRevision -or
         $current.contentHash -cne $ExpectedContentHash) { throw 'Expected completed STATE changed. Reconcile before finish.' }
 }
 
-function Assert-NoOtherUser {
+function Assert-NoOtherUser($Root, $TaskId, $Thread) {
     $sessions = Get-DocPath $root '.doc-dev/sessions'
     if (!(Test-Path -LiteralPath $sessions)) { return }
     foreach ($file in Get-ChildItem -LiteralPath $sessions -Filter '*.json' -Force) {
-        $owner = Get-DocBinding $root $file.BaseName
+        try { $owner = Get-DocBinding $root $file.BaseName }
+        catch {
+            throw "Cannot verify .doc-dev/sessions/$($file.Name) (possibly legacy or damaged). $($_.Exception.Message) Cleanup stopped. Check session ownership and retained files, then retry finish only."
+        }
         if ($owner -and $owner.taskId -eq $TaskId -and $file.BaseName -cne $thread) {
             throw "Another session still uses this task: $($file.Name)"
         }
     }
 }
 
-function Remove-CompletionRuntime {
+function Remove-CompletionRuntime($Root, $TaskId, $Thread, $ExpectedRevision, $Removed) {
     $directory = Get-DocPath $root '.doc-dev/runtime'
     if (!(Test-Path -LiteralPath $directory)) { return }
     foreach ($entry in Get-ChildItem -LiteralPath $directory -Force) {
@@ -59,14 +62,16 @@ $thread = $env:CODEX_THREAD_ID
 $relativeTask = ".doc-dev/tasks/$TaskId"
 $removed = [Collections.Generic.List[string]]::new()
 $retained = [Collections.Generic.List[object]]::new()
-Assert-Completion
+Assert-Completion -Root $root -TaskId $TaskId -ExpectedRevision $ExpectedRevision -ExpectedContentHash $ExpectedContentHash
 $publication = $null
 $guard = Enter-DocTaskLock $root $TaskId -ExistingOnly -Retire
 try {
-    Assert-Completion
-    $step = $relativeTask
+    Assert-Completion -Root $root -TaskId $TaskId -ExpectedRevision $ExpectedRevision -ExpectedContentHash $ExpectedContentHash
+    $step = '.doc-dev'
     try {
-        Assert-NoOtherUser
+        Assert-DocUntrackedDirectory $root (Get-DocPath $root $step)
+        $step = '.doc-dev/sessions'
+        Assert-NoOtherUser -Root $root -TaskId $TaskId -Thread $thread
         if ($thread) {
             $step = ".doc-dev/sessions/$thread.json"
             $publication = Enter-DocBindingPublication $root $thread
@@ -78,7 +83,7 @@ try {
             }
         }
         $step = '.doc-dev/runtime'
-        Remove-CompletionRuntime
+        Remove-CompletionRuntime -Root $root -TaskId $TaskId -Thread $thread -ExpectedRevision $ExpectedRevision -Removed $removed
         $step = ".doc-dev/snapshots/$TaskId"
         $snapshots = Remove-DocCompletedSnapshots $root $TaskId
         foreach ($path in $snapshots.removed) { $removed.Add($path) }
@@ -91,9 +96,9 @@ try {
             }
         }
         if (!$retained.Count) {
-            Assert-NoOtherUser
+            Assert-NoOtherUser -Root $root -TaskId $TaskId -Thread $thread
             if ($thread -and (Get-DocBinding $root $thread)) { throw 'Session changed during finish.' }
-            Assert-Completion
+            Assert-Completion -Root $root -TaskId $TaskId -ExpectedRevision $ExpectedRevision -ExpectedContentHash $ExpectedContentHash
             if ($guard.Length) { throw 'Unexpected nonempty state.lock.' }
             $lockPath = Get-DocPath $root "$relativeTask/state.lock"
             Remove-Item -LiteralPath (Get-DocPath $root "$relativeTask/STATE.md") -ErrorAction Stop

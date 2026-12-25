@@ -98,6 +98,21 @@ function Read-DocManifest([string]$Directory, [string]$Task, [string]$Id) {
     return $manifest
 }
 
+function Assert-DocUntrackedDirectory([string]$Root, [string]$Directory) {
+    $gitRoot = Get-DocGitRoot $Root
+    if (!$gitRoot) { return }
+    $relative = [IO.Path]::GetRelativePath($gitRoot, $Directory).Replace('\','/')
+    $head = Get-DocGitHead $gitRoot
+    $tracked = (Invoke-DocGit $gitRoot @('ls-files','-z','--',$relative)).stdout
+    if (!$tracked -and $head) {
+        $tracked = (Invoke-DocGit $gitRoot @('ls-tree','-rz','--name-only',$head,'--',$relative)).stdout
+    }
+    if ($tracked) {
+        $first = $tracked.Split([char]0)[0]
+        throw "Git tracks '$first'. Verify the index and HEAD before retrying finish."
+    }
+}
+
 function Remove-DocCompletedSnapshots([string]$Root, [string]$Task) {
     # The caller holds the task lock and has verified that this task is completed.
     Assert-DocId $Task
@@ -111,15 +126,7 @@ function Remove-DocCompletedSnapshots([string]$Root, [string]$Task) {
             throw 'Unexpected snapshot task directory.'
         }
 
-        $gitRoot = Get-DocGitRoot $Root
-        if ($gitRoot) {
-            $repoRelative = [IO.Path]::GetRelativePath($gitRoot, $taskSnapshots).Replace('\','/')
-            $head = Get-DocGitHead $Root
-            if ((Invoke-DocGit $gitRoot @('ls-files','-z','--',$repoRelative)).stdout -or
-                ($head -and (Invoke-DocGit $gitRoot @('ls-tree','-rz',$head,'--',$repoRelative)).stdout)) {
-                throw 'Git tracks material in this snapshot directory.'
-            }
-        }
+        Assert-DocUntrackedDirectory $Root $taskSnapshots
         $snapshots = @(Get-ChildItem -LiteralPath $taskSnapshots -Force)
     } catch {
         $result.retained += @{ path = $relativeRoot; reason = $_.Exception.Message }

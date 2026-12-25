@@ -1,10 +1,9 @@
 . "$PSScriptRoot/git-common.ps1"
 
-if ([Console]::InputEncoding.CodePage -ne 65001) { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) }
-if ([Console]::OutputEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
-
 function Read-DocHookEvent([string]$Name) {
     try {
+        if ([Console]::InputEncoding.CodePage -ne 65001) { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) }
+        if ([Console]::OutputEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
         $data = [Console]::In.ReadToEnd() | ConvertFrom-Json -AsHashtable
         if ($data -isnot [System.Collections.IDictionary] -or
             $data.hook_event_name -cne $Name -or $data.cwd -isnot [string] -or

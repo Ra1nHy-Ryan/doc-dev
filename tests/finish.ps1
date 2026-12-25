@@ -48,6 +48,23 @@ foreach ($git in $false,$true) {
         Assert-FinishRejected $done 'completed|changed'
         Assert-Finish ((Test-Path $binding) -and (Test-Path $runtime)) 'Lost resources before completion'
         $done = & $state save -TaskId demo -Body verified -Status completed -ExpectedRevision 3 -ExpectedContentHash $reopen.contentHash | ConvertFrom-Json
+        $beforeEncoding = @([Console]::InputEncoding.CodePage, [Console]::OutputEncoding.CodePage) -join '/'
+        Set-Content .doc-dev/sessions/legacy.json '{"taskDir":"old"}'
+        $report = Invoke-Completion $done
+        Assert-Finish ($report.retained[0].reason -match 'sessions/legacy.json' -and (Test-Path $binding)) 'Missing binding diagnostic'
+        Remove-Item -LiteralPath .doc-dev/sessions/legacy.json
+        if ($git) {
+            git add -f -- $runtime
+            $report = Invoke-Completion $done
+            Assert-Finish ($report.retained[0].reason -match 'Git tracks' -and !$report.removed.Count -and (Test-Path $binding)) 'Tracked runtime was cleaned'
+            git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm tracked
+            git rm -q --cached -- $runtime
+            $report = Invoke-Completion $done
+            Assert-Finish ($report.retained[0].reason -match 'Git tracks' -and (Test-Path $runtime)) 'HEAD-only runtime was cleaned'
+            git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm untracked
+            if ($LASTEXITCODE) { throw 'Could not prepare tracking fixture' }
+        }
+        Assert-Finish ($beforeEncoding -eq (@([Console]::InputEncoding.CodePage, [Console]::OutputEncoding.CodePage) -join '/')) 'Failed finish changed encoding'
         . "$scripts/common.ps1"
         $publishing = Enter-DocBindingPublication $root 'one'
         try { $report = Invoke-Completion $done } finally { Close-DocResource $publishing }
@@ -88,6 +105,7 @@ foreach ($git in $false,$true) {
         $report = Invoke-Completion $done
         Assert-Finish (!$report.retained.Count -and !(Test-Path $task)) "Incomplete retry $($report | ConvertTo-Json)"
         Assert-Finish ((& $state list | ConvertFrom-Json).tasks.task -ceq 'other' -and (Get-Content PLAN.md) -ceq 'Accepted') 'Collateral damage'
+        Assert-Finish ($beforeEncoding -eq (@([Console]::InputEncoding.CodePage, [Console]::OutputEncoding.CodePage) -join '/')) 'Finish changed encoding'
         Assert-FinishRejected $done 'Missing'
         if ($git) { Assert-Finish ((Get-FileHash .git/info/exclude).Hash -ceq $exclude) 'Git exclude changed' }
         "PASS Git=$git completion, contention, reopen, rebind, failed unbind, retry and isolation"
