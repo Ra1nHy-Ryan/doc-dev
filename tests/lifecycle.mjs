@@ -145,7 +145,7 @@ function assertRecovery(request, source, skillPath) {
   assert.equal(recovery.length, 1, `Expected one recovery message after ${source}`);
   assert.equal(recovery[0].role, 'developer');
   const { text } = recovery[0];
-  assert.ok(text.includes(`Source: ${source}. Task directory: docs/tasks/test`));
+  assert.ok(text.includes(`Source: ${source}. Task directory: .doc-dev/tasks/test`));
   const stateOffset = text.indexOf('STATE_DATA_JSON:');
   assert.ok(stateOffset >= 0 && text.slice(stateOffset).includes('CHECKPOINT_BODY'), 'Missing STATE data');
   const instructions = text.slice(0, stateOffset);
@@ -217,12 +217,12 @@ async function main(root) {
   const tempSkill = join(codexHome, 'skills', 'doc-dev');
   const skillPath = join(tempSkill, 'SKILL.md');
   const scripts = join(tempSkill, 'scripts');
-  const taskDir = join(cwd, 'docs', 'tasks', 'test');
+  const taskDir = join(cwd, '.doc-dev', 'tasks', 'test');
   await mkdir(taskDir, { recursive: true });
   await cp(skill, tempSkill, { recursive: true });
   const metadata = {
-    schema: 2, task: 'test', status: 'active', phase: 'explore',
-    execution: 'undecided', revision: 1, updated: '2026-01-01T00:00:00Z',
+    task: 'test', status: 'active', phase: 'explore',
+    revision: 1, updated: '2026-01-01T00:00:00Z',
   };
   await writeFile(join(taskDir, 'STATE.md'), [
     '# Isolated lifecycle test', '', '```json', JSON.stringify(metadata), '```',

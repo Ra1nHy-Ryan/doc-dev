@@ -6,10 +6,10 @@
 |---|---|
 | `pwsh -NoProfile -File tests/project-root.ps1` | 非 Git 本地任务定位、绑定与重名冲突、上层中途建库、缺少 Git、仓库异常和模拟访问失败 |
 | `pwsh -NoProfile -File tests/project.ps1` | 初始化边界、精确排除规则、已有跟踪、关联工作树、配置冲突、暂停与交付前保护现有修改 |
-| `pwsh -NoProfile -File tests/state.ps1` | JSON 类型、修订冲突、文件完整性、旧版接手、阶段独立，以及最终提交失败后保留绑定、重试和完成解绑 |
+| `pwsh -NoProfile -File tests/state.ps1` | 本地五字段 STATE 的创建、更新、冲突保护和只读列表，按需复用资料、独立阶段及交付重试 |
 | `pwsh -NoProfile -File tests/snapshot.ps1` | Git 与 Hook 对无仓库、尚无提交、正常及异常 HEAD 的处理，已有暂存、失败恢复、忽略目录、补丁应用和损坏检测 |
 | `pwsh -NoProfile -File tests/hook-config.ps1` | 对照发布模板和 doctor 的预期，检查事件、命令、入口脚本、匹配规则、超时、异步设置及上下文上限 |
-| `pwsh -NoProfile -File tests/session.ps1` | 模拟事件，覆盖新旧格式、不同阶段、工作区同名文件、绑定隔离、静默、异常及注入长度限制 |
+| `pwsh -NoProfile -File tests/session.ps1` | 模拟事件，覆盖三字段绑定、旧数据拒绝、不同阶段、工作区同名文件、绑定隔离、静默、异常及注入长度限制 |
 | `node tests/lifecycle.mjs` | 在临时环境中显式调用 Skill，通过真实 CLI 和本地模拟 Responses 服务检查手动压缩、同轮自动压缩和进程重启。核对入口路径、文档与保存指令在 STATE 之前送达 |
 | `node --test tests/log-count/log-count.test.mjs` | 6 个示例回归用例 |
 | `pwsh -NoProfile -File tests/install.ps1` | 临时从 V0.1 和 V0.2 分别升至 HEAD 再回退，核对私改保护、用户信任提示、文件和 Hook 配置。可用 `-Revision v0.2.2` 指定版本 |

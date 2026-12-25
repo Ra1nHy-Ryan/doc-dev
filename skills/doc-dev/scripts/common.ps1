@@ -79,11 +79,6 @@ function Test-DocTimestamp($Value) {
             [Globalization.DateTimeStyles]::None, [ref]$parsed))
 }
 
-function Get-DocStateMetadataText([string]$Content) {
-    $match = [regex]::Match($Content, '(?m)\A#[ \t]+[^\r\n]+\r?\n(?:[ \t]*\r?\n)*```json[ \t]*\r?\n(?<metadata>[\s\S]*?)^```[ \t]*(?:\r?\n|\z)')
-    if ($match.Success) { return $match.Groups['metadata'].Value }
-}
-
 function Assert-DocStateFields($Metadata, [string]$TaskId) {
     if ($Metadata.task -isnot [string] -or $Metadata.task -cne $TaskId) { throw 'STATE task mismatch' }
     if ($Metadata.status -isnot [string] -or $Metadata.status -cnotin 'active','paused','blocked','completed' -or
@@ -96,14 +91,7 @@ function Test-DocLocalState([string]$Root, [string]$TaskId) {
     Assert-DocId $TaskId
     $path = Get-DocPath $Root ".doc-dev/tasks/$TaskId/STATE.md"
     if (!(Test-Path -LiteralPath $path)) { return $false }
-    $file = Get-Item -LiteralPath $path -Force
-    if ($file -isnot [IO.FileInfo] -or $file.Directory.Name -cne $TaskId) {
-        throw "Invalid local STATE path '$path'."
-    }
-    $metadataText = Get-DocStateMetadataText (Read-DocFile $path 16384).text
-    if ($null -eq $metadataText) { throw "Invalid STATE header in '$path'." }
-    $metadata = Read-DocJsonFields $metadataText @('task', 'status', 'phase', 'revision', 'updated')
-    Assert-DocStateFields $metadata $TaskId
+    $null = Get-DocState $Root $TaskId
     return $true
 }
 
@@ -115,14 +103,9 @@ function Test-DocLocalRootEvidence([string]$Root, [string]$TaskId) {
 
     $thread = $env:CODEX_THREAD_ID
     if (Test-DocId $thread) {
-        $bindingPath = Get-DocPath $Root ".doc-dev/sessions/$thread.json"
-        if (Test-Path -LiteralPath $bindingPath) {
-            $binding = Read-DocJsonFields (Read-DocFile $bindingPath 4096).text @('sessionId', 'taskId', 'createdAt')
-            if ($binding.sessionId -isnot [string] -or $binding.sessionId -cne $thread -or
-                $binding.taskId -isnot [string] -or !(Test-DocId $binding.taskId) -or
-                !(Test-DocTimestamp $binding.createdAt) -or !(Test-DocLocalState $Root $binding.taskId)) {
-                throw "Invalid local binding in '$Root'."
-            }
+        $binding = Get-DocBinding $Root $thread
+        if ($binding) {
+            if (!(Test-DocLocalState $Root $binding.taskId)) { throw "Binding target missing in '$Root'." }
             return $true
         }
     }
@@ -161,69 +144,35 @@ function Get-DocBinding([string]$Root, [string]$Thread) {
     Assert-DocId $Thread
     $path = Get-DocPath $Root ".doc-dev/sessions/$Thread.json"
     if (!(Test-Path -LiteralPath $path)) { return }
-    $b = Read-DocJsonFields (Read-DocFile $path 4096).text @('schemaVersion', 'sessionId', 'taskId', 'status', 'taskDir', 'createdAt')
-    if ($b.schemaVersion -isnot [long] -or $b.schemaVersion -ne 1 -or
-        $b.sessionId -isnot [string] -or $b.sessionId -cne $Thread -or $b.taskId -isnot [string] -or
-        $b.status -isnot [string] -or $b.status -cne 'active' -or
-        $b.taskDir -isnot [string] -or $b.taskDir -cne "docs/tasks/$($b.taskId)" -or
-        !(Test-DocTimestamp $b.createdAt)) { throw 'Invalid binding' }
+    $b = Read-DocJsonFields (Read-DocFile $path 4096).text @('sessionId','taskId','createdAt')
+    if ($b.sessionId -isnot [string] -or $b.sessionId -cne $Thread -or
+        $b.taskId -isnot [string] -or !(Test-DocTimestamp $b.createdAt)) { throw 'Invalid binding' }
     Assert-DocId $b.taskId
     return $b
 }
 
 function Read-DocState([string]$Path, [string]$Task) {
     Assert-DocId $Task
-    $stateFile = Read-DocFile $Path 16384
-    $content = $stateFile.text
-    $result = [ordered]@{
-        task = $Task; legacy = $false; status = $null; phase = $null; execution = $null
-        revision = 0; updated = $null; contentHash = $stateFile.contentHash; text = $content
-    }
-    $metadataText = Get-DocStateMetadataText $content
-    if ($null -ne $metadataText) {
-        $metadata = Read-DocJsonFields $metadataText @('schema', 'task', 'status', 'phase', 'execution', 'revision', 'updated')
-        if ($metadata.schema -isnot [long] -or $metadata.schema -ne 2) { throw 'Unsupported STATE schema' }
-        Assert-DocStateFields $metadata $Task
-        if ($metadata.execution -isnot [string] -or $metadata.execution -cnotin 'undecided','continuous','staged') {
-            throw 'Invalid STATE metadata'
-        }
-        foreach ($key in 'status','phase','execution','revision','updated') { $result[$key] = $metadata[$key] }
-    } else {
-        $header = ($content -split '\r?\n', 13 | Select-Object -First 12) -join "`n"
-        $statuses = [regex]::Matches($header, '(?im)^Status: (active|paused|blocked|completed)[ \t]*$')
-        if ($statuses.Count -ne 1 -or $header.Substring(0, $statuses[0].Index) -match '(?m)^\s*(?:```|~~~|\{)') {
-            throw 'Invalid STATE header'
-        }
-        $revisions = [regex]::Matches($header, '(?im)^Revision:.*$')
-        [long]$legacyRevision = 0
-        if ($revisions.Count -gt 1 -or ($revisions.Count -eq 1 -and
-            ($revisions[0].Value -notmatch '^Revision: ([1-9][0-9]*)[ \t]*$' -or
-                ![long]::TryParse($Matches[1], [ref]$legacyRevision)))) { throw 'Invalid legacy STATE revision' }
-        $result.legacy = $true
-        $result.status = $statuses[0].Groups[1].Value.ToLowerInvariant()
-        $result.revision = $legacyRevision
-    }
-    return [pscustomobject]$result
-}
-
-function Assert-DocStateDocs([string]$Root, $State) {
-    if (!$State.legacy -and $State.phase -ceq 'explore') { return }
-    foreach ($name in 'SPEC','PLAN') {
-        $path = Get-DocPath $Root "docs/tasks/$($State.task)/$name.md"
-        if (!(Test-Path -LiteralPath $path -PathType Leaf) -or !(Get-Item -LiteralPath $path).Length) {
-            throw "Missing or empty $name.md"
-        }
+    $file = Read-DocFile $Path 16384
+    # Consume exactly the header and one optional separator line. Leave the body verbatim.
+    $header = [regex]::Match($file.text, '(?m)\A#[ \t]+(?<title>[^\r\n]+)\r?\n(?:[ \t]*\r?\n)*```json[ \t]*\r?\n(?<metadata>[\s\S]*?)^```[ \t]*(?:\r?\n(?:\r?\n)?|\z)')
+    if (!$header.Success -or !$header.Groups['title'].Value.Trim()) { throw 'Invalid STATE header' }
+    $fields = Read-DocJsonFields $header.Groups['metadata'].Value @('task','status','phase','revision','updated')
+    Assert-DocStateFields $fields $Task
+    return [pscustomobject][ordered]@{
+        task = $Task; status = $fields.status; phase = $fields.phase; revision = $fields.revision
+        updated = $fields.updated; contentHash = $file.contentHash
+        title = $header.Groups['title'].Value.Trim(); body = $file.text.Substring($header.Length)
     }
 }
 
 function Get-DocState([string]$Root, [string]$Task) {
     Assert-DocId $Task
-    $directory = Get-DocPath $Root "docs/tasks/$Task"
-    if ((Test-Path -LiteralPath $directory -PathType Container) -and
-        (Get-Item -LiteralPath $directory).Name -cne $Task) { throw 'STATE task directory case mismatch' }
-    $state = Read-DocState (Get-DocPath $Root "docs/tasks/$Task/STATE.md") $Task
-    Assert-DocStateDocs $Root $state
-    return $state
+    $path = Get-DocPath $Root ".doc-dev/tasks/$Task/STATE.md"
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing local STATE for '$Task'." }
+    $file = Get-Item -LiteralPath $path -Force
+    if ($file.Directory.Name -cne $Task) { throw 'STATE task directory case mismatch' }
+    return Read-DocState $path $Task
 }
 
 function Get-DocStatus([string]$Root, [string]$Task) {

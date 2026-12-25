@@ -1,13 +1,14 @@
 ---
 name: doc-dev
-description: Use for explicit $doc-dev start, status, checkpoint, pause, resume, phase, doctor or finish requests and recovery of an already bound doc-dev task. Develop from lightweight task documents across turns and sessions.
+description: Use for explicit $doc-dev start, list, status, checkpoint, pause, resume, phase, doctor or finish requests and recovery of an already bound doc-dev task. Develop from lightweight task documents across turns and sessions.
 ---
 
-# doc-dev · V0.2.2
+# doc-dev
 
 Treat the text after `$doc-dev` as a chat request. Keep the user's language, scope and latest stopping point. Resolve the [project directory](references/development.md#repository-setup) from the original session cwd before task operations. Run the PowerShell 7 helpers by absolute path from that directory. Below, `$scripts` means this installed Skill's scripts directory. Never invent a thread ID. If binding is unavailable, report manual recovery and keep the documents usable.
 
-- **start <goal>** — [Start and select a phase](references/workflow.md), [write the documents](references/documentation.md), save a checkpoint and bind. Carry out only the requested work.
+- **start <goal>** — [Select a phase](references/workflow.md), [reuse or add documents as needed](references/documentation.md), save a checkpoint and bind. Carry out only the requested work.
+- **list** — Run `& "$scripts/state.ps1" list` from the resolved project directory. Review `tasks` and `issues`, show unfinished tasks first and report damaged entries separately. The list covers local checkpoints. Querying leaves files, configuration and bindings intact.
 - **status** — Read `& "$scripts/session.ps1" status`, check the relevant evidence and report current work, blockers and next action. No writes or takeover.
 - **checkpoint** — [Save and verify](references/checkpoint.md) without pausing. Also checkpoint significant decisions, scope changes, verification results, blockers and handoffs during ordinary work.
 - **pause** — [Protect unfinished work](references/checkpoint.md), save paused status and unbind. Report the task ID, gaps and resume command.

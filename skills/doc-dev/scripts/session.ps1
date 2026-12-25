@@ -11,8 +11,14 @@ $path = Get-DocPath $root ".doc-dev/sessions/$thread.json"
 if ($Action -eq 'status') {
     if (!$b) { 'unbound'; return }
     $state = Get-DocState $root $b.taskId
-    foreach ($field in 'status','phase','execution','revision','legacy') { $b[$field] = $state.$field }
-    $b | ConvertTo-Json -Compress
+    [ordered]@{
+        sessionId = $b.sessionId
+        taskId = $b.taskId
+        createdAt = $b.createdAt
+        status = $state.status
+        phase = $state.phase
+        revision = $state.revision
+    } | ConvertTo-Json -Compress
     return
 }
 Assert-DocId $TaskId
@@ -25,8 +31,7 @@ if ($Action -eq 'unbind') {
 if ((Get-DocStatus $root $TaskId) -ne 'active') { throw 'Set STATE.md to active before binding.' }
 if (!$b) {
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $path))
-    $data = [ordered]@{schemaVersion=1;sessionId=$thread;taskId=$TaskId;status='active'
-        taskDir="docs/tasks/$TaskId";createdAt=[DateTimeOffset]::Now.ToString('o')}
+    $data = [ordered]@{sessionId=$thread;taskId=$TaskId;createdAt=[DateTimeOffset]::Now.ToString('o')}
     $tmp = "$path.$([guid]::NewGuid()).tmp"
     try {
         [IO.File]::WriteAllText($tmp, ($data | ConvertTo-Json))

@@ -22,16 +22,16 @@ When requirements change, retain historical evidence and recheck affected behavi
 For a new project, commit once after a milestone passes or once on completion for an undivided task. Honor project rules and user overrides. Save the verified checkpoint first. Inspect the actual diff and history, distinguish already committed work, and explicitly list only reviewed files. For example:
 
 ```powershell
-& "$scripts/git.ps1" commit -Message 'Skip duplicate ISBNs' -Path @('src/import.ts','tests/import.ts','docs/tasks/shelf-import/STATE.md')
+& "$scripts/git.ps1" commit -Message 'Skip duplicate ISBNs' -Path @('src/import.ts','tests/import.ts')
 ```
 
 Use a PowerShell array, including related docs and tests as appropriate. Review whole files against the original evidence. Do not submit paths with existing staged changes or include mixed user edits without explicit authorization. If the rest cannot stand alone, defer delivery. Never reset user changes, replace their index, commit secrets or push by default. Verify the resulting commit and remaining changes.
 
 ## Finish
 
-Compare the current SPEC and newer user instructions with the [verification evidence](#verification). For exploration alone, check the agreed outcome in STATE. If an acceptance condition is still open, keep the task active or blocked and record the next action. Respect any explicit pause.
+Compare the agreed requirements and latest user instructions with the verification evidence. For a task with only STATE, check the agreed outcome there. If an acceptance condition is still open, keep the task active or blocked and record the next action. Respect any explicit pause. See [verification](#verification).
 
 1. If the agreed delivery requires a final commit that has yet to be verified, [save a checkpoint](checkpoint.md) with the acceptance evidence, intended delivery scope and pending commit. Keep the task active, or blocked if an impediment remains. If the agreed outcome needs no commit, proceed to the completion save.
 2. Check Git history, the intended files and any recorded commit SHA before committing or retrying. A previous attempt may have committed even if its result was lost. If the required delivery is already present in history and the intended changes match, reuse that commit. Otherwise follow [delivery commits](#delivery-commits) for the remaining scope, then verify the result. If required delivery cannot be verified, save the concrete gap and next action as active or blocked, keep the existing binding and report the failure.
-3. After acceptance and required delivery are confirmed, save `completed` with the evidence and delivery commit SHA when applicable. If the save fails, keep the binding, reread the checkpoint and verify the existing delivery before retrying the save. A completion save after the delivery commit can leave an updated STATE in the working tree. Report that difference and follow the project's explicit instructions for committing it. Completion alone does not call for a second commit.
+3. After acceptance and required delivery are confirmed, save `completed` with the evidence and delivery commit SHA when applicable. If the save fails, keep the binding, reread the checkpoint and verify the existing delivery before retrying the save. Keep STATE local and excluded from delivery.
 4. Once the completed checkpoint is verified, preserve the documents in place, run `& "$scripts/session.ps1" unbind -TaskId $id` when bound and confirm status. Report the result, evidence, remaining limitations and task location. If a retry finds the task already completed, verify the existing result and finish any pending unbind without repeating delivery.

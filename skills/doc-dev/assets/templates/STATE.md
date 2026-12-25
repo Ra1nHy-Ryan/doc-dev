@@ -2,11 +2,9 @@
 
 ```json
 {
-  "schema": 2,
   "task": "shelf-import",
   "status": "active",
   "phase": "explore",
-  "execution": "undecided",
   "revision": 1,
   "updated": "2026-12-22T10:00:00+08:00"
 }

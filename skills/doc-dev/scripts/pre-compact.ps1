@@ -9,7 +9,7 @@ try {
     $binding = Get-DocBinding $root $thread
     if (!$binding) { return }
     $state = Get-DocState $root $binding.taskId
-    if ($state.legacy -or $state.status -cne 'active') { return }
+    if ($state.status -cne 'active') { return }
 
     $record = [ordered]@{
         schema = 1
@@ -20,7 +20,7 @@ try {
         revision = $state.revision
         stateHash = $state.contentHash
         head = Get-DocHookHead $root
-        files = Get-DocHookWatches $root $state.text
+        files = Get-DocHookWatches $root $state.body
     }
     $path = Get-DocPath $root ".doc-dev/runtime/$thread.json"
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $path))

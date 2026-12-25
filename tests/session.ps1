@@ -1,6 +1,7 @@
 param([string]$Skill = "$PSScriptRoot/../skills/doc-dev")
 $ErrorActionPreference = 'Stop'
 $helper = (Resolve-Path "$Skill/scripts/session.ps1").Path
+$stateHelper = (Resolve-Path "$Skill/scripts/state.ps1").Path
 $hook = (Resolve-Path "$Skill/scripts/restore-context.ps1").Path
 $preHook = (Resolve-Path "$Skill/scripts/pre-compact.ps1").Path
 $entry = (Resolve-Path "$Skill/SKILL.md").Path.Replace('\','/')
@@ -34,7 +35,7 @@ function Test-Event([string]$Source,[string]$Thread,[string]$Expected) {
 }
 function New-TestState([string]$Status, [string]$Body, [string]$Phase = 'explore') {
     $metadata = [ordered]@{
-        schema = 2; task = 'demo'; status = $Status; phase = $Phase; execution = 'undecided'
+        task = 'demo'; status = $Status; phase = $Phase
         revision = 7; updated = '2026-01-01T00:00:00Z'
     }
     return @('# Demo', '', '```json', ($metadata | ConvertTo-Json -Compress), '```', '', $Body) -join "`n"
@@ -46,14 +47,28 @@ function Invoke-TestPreCompact([string]$Root, [string]$Thread, [string]$Trigger 
 }
 try {
     $env:CODEX_THREAD_ID='thread-1'
+    $state = '.doc-dev/tasks/demo/STATE.md'
     $null = New-Item -ItemType Directory -Path docs/tasks/demo
-    $state = 'docs/tasks/demo/STATE.md'
-    foreach ($name in 'SPEC','STATE','PLAN') { Set-Content "docs/tasks/demo/$name.md" "Status: active
-SECRET_MARKER" }
+    Set-Content -LiteralPath 'docs/tasks/demo/STATE.md' -Value "Status: active`nSECRET_MARKER"
     Test-Event compact thread-1 ''
+    if ((& $helper status) -cne 'unbound' -or (Test-Path -LiteralPath '.doc-dev')) {
+        throw 'Unbound queries must leave the project untouched'
+    }
+    $null = & $stateHelper save -TaskId demo -Body 'First local checkpoint' -Status active -Phase explore -ExpectedRevision 0
     & $helper bind -TaskId demo
+    $bindingPath = '.doc-dev/sessions/thread-1.json'
+    $bindingText = Get-Content -LiteralPath $bindingPath -Raw
+    $binding = $bindingText | ConvertFrom-Json -AsHashtable
+    if ($binding.Count -ne 3 -or $binding.sessionId -cne 'thread-1' -or $binding.taskId -cne 'demo' -or !$binding.createdAt) {
+        throw 'Unexpected fields in the persisted session binding'
+    }
     & $helper bind -TaskId demo
-    Test-Event compact thread-1 'docs/tasks/demo'
+    $status = & $helper status | ConvertFrom-Json -AsHashtable
+    if ($status.Count -ne 6 -or $status.status -cne 'active' -or $status.phase -cne 'explore' -or $status.revision -ne 1 -or
+        (Get-Content -LiteralPath $bindingPath -Raw) -cne $bindingText) {
+        throw 'Session status or repeated bind did not preserve the binding'
+    }
+    Test-Event compact thread-1 '.doc-dev/tasks/demo'
     Test-Event resume thread-1 'Check the current request'
     Test-Event compact thread-2 ''
     Test-Event startup thread-1 ''
@@ -64,27 +79,26 @@ SECRET_MARKER" }
         if (!$failed) {throw 'Unexpected bind'}
     }
     foreach ($mode in 'paused','completed') {
-        Set-Content $state "Status: $mode"
+        Set-Content -LiteralPath $state (New-TestState $mode 'Stopped')
         Test-Event compact thread-1 ''
     }
-    Set-Content $state 'broken'
+    Set-Content -LiteralPath $state 'broken'
     Test-Event compact thread-1 'recovery incomplete'
-    Set-Content $state 'Status: active'
+    Set-Content -LiteralPath $state (New-TestState 'active' 'Restored checkpoint')
     & $helper unbind -TaskId demo
     Test-Event resume thread-1 ''
     & $helper bind -TaskId demo
-    Rename-Item docs/tasks/demo/PLAN.md absent.md
+    Set-Content -LiteralPath $bindingPath '{"schemaVersion":1,"sessionId":"thread-1","taskId":"demo","createdAt":"2026-01-01T00:00:00Z"}'
     Test-Event compact thread-1 'recovery incomplete'
-    Set-Content .doc-dev/sessions/thread-1.json '{'
+    Set-Content -LiteralPath $bindingPath '{'
     Test-Event compact thread-1 'recovery incomplete'
 
     # A fresh thread avoids modifying the intentionally corrupted binding above.
-    $env:CODEX_THREAD_ID = 'thread-v2'
-    Remove-Item -LiteralPath 'docs/tasks/demo/SPEC.md'
-    $original = New-TestState 'active' "V2_STATE_MARKER`n- Watch: verify.log`n- Watch: ../outside.txt"
+    $env:CODEX_THREAD_ID = 'thread-current'
+    $original = New-TestState 'active' "LOCAL_STATE_MARKER`n- Watch: verify.log`n- Watch: ../outside.txt"
     Set-Content -LiteralPath $state -Value $original -NoNewline
     Set-Content -LiteralPath 'verify.log' -Value 'SECRET_MARKER'
-    $runtime = '.doc-dev/runtime/thread-v2.json'
+    $runtime = '.doc-dev/runtime/thread-current.json'
     & git init --quiet --template= .
     if ($LASTEXITCODE -ne 0) { throw 'Could not initialize temporary Git fixture' }
     $emptyHooks = Join-Path $dir 'fixture-hooks'
@@ -93,47 +107,43 @@ SECRET_MARKER" }
     if ($LASTEXITCODE -ne 0) { throw 'Could not create temporary Git baseline' }
     $head = & git rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Could not read temporary Git baseline' }
-    Invoke-TestPreCompact $dir 'thread-v2'
+    Invoke-TestPreCompact $dir 'thread-current'
     if (Test-Path -LiteralPath $runtime) { throw 'Unbound thread produced a runtime record' }
     & $helper bind -TaskId demo
     $null = New-Item -ItemType Directory -Path 'other-workspace'
-    Invoke-TestPreCompact (Join-Path $dir 'other-workspace') 'thread-v2'
-    Invoke-TestPreCompact $dir 'thread-v2' 'unexpected'
+    Invoke-TestPreCompact (Join-Path $dir 'other-workspace') 'thread-current'
+    Invoke-TestPreCompact $dir 'thread-current' 'unexpected'
     if (Test-Path -LiteralPath $runtime) { throw 'Wrong cwd or trigger created runtime record' }
-    Invoke-TestPreCompact $dir 'thread-v2'
+    Invoke-TestPreCompact $dir 'thread-current'
     $runtimeRaw = Get-Content -LiteralPath $runtime -Raw
     $runtimeData = $runtimeRaw | ConvertFrom-Json -AsHashtable
     if ($runtimeData.files.Count -ne 1 -or !$runtimeData.files.Contains('verify.log') -or
         $runtimeData.revision -ne 7 -or $runtimeData.head -cne $head -or
-        $runtimeRaw -match 'SECRET_MARKER|V2_STATE_MARKER') {
-        throw 'Invalid V0.2 runtime record'
+        $runtimeRaw -match 'SECRET_MARKER|LOCAL_STATE_MARKER') {
+        throw 'Invalid runtime record'
     }
     if ((Get-Content -LiteralPath $state -Raw) -cne $original) { throw 'PreCompact modified STATE' }
-    Test-Event compact 'thread-v2' 'V2_STATE_MARKER'
-    Test-Event resume 'thread-v2' 'Check the current request'
+    Test-Event compact 'thread-current' 'LOCAL_STATE_MARKER'
+    Test-Event resume 'thread-current' 'Check the current request'
     # A workspace-local decoy must not redirect the recovery entry point.
     Set-Content -LiteralPath SKILL.md -Value 'SECRET_MARKER'
-    Set-Content -LiteralPath docs/tasks/demo/SPEC.md -Value '# Scope'
-    Move-Item -LiteralPath docs/tasks/demo/absent.md -Destination docs/tasks/demo/PLAN.md
+    # Both later phases can recover from STATE alone.
     foreach ($phase in 'plan','develop') {
         Set-Content -LiteralPath $state (New-TestState 'active' ('中文检查点' * 100) $phase)
-        Test-Event compact 'thread-v2' "Phase: $phase"
-        Test-Event resume 'thread-v2' '中文检查点'
+        Test-Event compact 'thread-current' "Phase: $phase"
+        Test-Event resume 'thread-current' '中文检查点'
     }
-    Remove-Item -LiteralPath docs/tasks/demo/SPEC.md
     Set-Content -LiteralPath $state -Value $original -NoNewline
     Set-Content -LiteralPath $runtime '{'
-    Test-Event compact 'thread-v2' 'Pre-compaction record unavailable or invalid'
+    Test-Event compact 'thread-current' 'Pre-compaction record unavailable or invalid'
     Set-Content -LiteralPath $state (New-TestState 'active' ('SECRET_MARKER' * 500))
-    Test-Event compact 'thread-v2' 'STATE exceeds the injection budget'
-    Set-Content -LiteralPath $state (New-TestState 'active' 'SECRET_MARKER' 'develop')
-    Test-Event compact 'thread-v2' 'recovery incomplete'
+    Test-Event compact 'thread-current' 'STATE exceeds the injection budget'
     foreach ($mode in 'paused','completed','blocked') {
         Set-Content -LiteralPath $state (New-TestState $mode 'assert no automatic action')
-        Invoke-TestPreCompact $dir 'thread-v2'
+        Invoke-TestPreCompact $dir 'thread-current'
         if ((Get-Content -Raw -LiteralPath $runtime).Trim() -cne '{') { throw "$mode task wrote a new runtime record" }
         $expected = if ($mode -ceq 'blocked') { 'Check the current request' } else { '' }
-        Test-Event compact 'thread-v2' $expected
+        Test-Event compact 'thread-current' $expected
     }
     'PASS isolated session suite'
 } finally {
