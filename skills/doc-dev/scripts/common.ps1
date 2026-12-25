@@ -154,13 +154,12 @@ function Test-DocLocalState([string]$Root, [string]$TaskId) {
     return $true
 }
 
-function Test-DocLocalRootEvidence([string]$Root, [string]$TaskId) {
+function Test-DocLocalRootEvidence([string]$Root, [string]$TaskId, [string]$Thread) {
     if ($TaskId) { return (Test-DocLocalState $Root $TaskId) }
     $tasks = Get-DocPath $Root '.doc-dev/tasks'
     if (!(Test-Path -LiteralPath $tasks)) { return $false }
     if (!(Test-Path -LiteralPath $tasks -PathType Container)) { throw "Expected a local tasks directory in '$Root'." }
 
-    $thread = $env:CODEX_THREAD_ID
     if (Test-DocId $thread) {
         $binding = Get-DocBinding $Root $thread
         if ($binding) {
@@ -181,7 +180,7 @@ function Test-DocLocalRootEvidence([string]$Root, [string]$TaskId) {
     return $false
 }
 
-function Find-DocLocalRoot([string]$Root, [string]$TaskId) {
+function Find-DocLocalRoot([string]$Root, [string]$TaskId, [string]$Thread) {
     if ($TaskId) { Assert-DocId $TaskId }
     $candidate = Get-Item -LiteralPath $Root -Force
     if ($candidate -isnot [IO.DirectoryInfo]) { throw 'Expected a project directory.' }
@@ -190,7 +189,7 @@ function Find-DocLocalRoot([string]$Root, [string]$TaskId) {
     for ($depth = 0; $candidate -and $depth -le 8; $depth++) {
         if ($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked project directory' }
         if (!$candidate.Parent -and $depth -gt 0) { break }
-        if (Test-DocLocalRootEvidence $candidate.FullName $TaskId) {
+        if (Test-DocLocalRootEvidence -Root $candidate.FullName -TaskId $TaskId -Thread $Thread) {
             if ($found) { throw "Ambiguous local project roots '$found' and '$($candidate.FullName)'. Specify the project directory." }
             $found = $candidate.FullName
         }

@@ -6,7 +6,7 @@ if (!$eventData -or $eventData['trigger'] -isnot [string] -or $eventData.trigger
 $guard = $stream = $null
 $ownedTemp = $null
 try {
-    $root = Get-DocHookRoot $eventData.cwd
+    $root = Get-DocHookRoot -Cwd $eventData.cwd -Thread $eventData.session_id
     $thread = $eventData.session_id
     $binding = Get-DocBinding $root $thread
     if (!$binding) { return }
@@ -14,7 +14,7 @@ try {
     $current = Get-DocBinding $root $thread
     if (!$current -or $current.taskId -cne $binding.taskId -or $current.createdAt -cne $binding.createdAt) { return }
     $state = Get-DocState $root $binding.taskId
-    Remove-DocHookClaim (Take-DocHookSnapshot $root $thread)
+    Remove-DocHookClaim (Receive-DocHookSnapshot $root $thread)
     if ($state.status -cne 'active') { return }
 
     $record = [ordered]@{

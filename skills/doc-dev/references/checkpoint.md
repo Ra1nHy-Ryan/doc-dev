@@ -27,6 +27,8 @@ Respect a stop request immediately and limit further actions to the authorized p
 3. Save `paused` with the existing phase, remaining work, evidence, effective gates, blockers and the first step to check. Read back the checkpoint and verify status, phase, revision and content hash. When bound, confirm the binding names this task, run `& "$scripts/session.ps1" unbind -TaskId $id` and verify unbound status. If saving or verification fails, retain the binding and report the gap. If unbinding fails, report the verified checkpoint and reconcile the binding before any switch. Without a thread ID, skip session operations.
 4. Report the task ID, project directory, any snapshot and remaining gaps. Give the explicit resume command.
 
+Creating a snapshot requires a valid active, blocked or paused task. For work without a checkpoint, first establish one within the authorized scope. If that is not possible, report the gap. Checking an existing snapshot is read-only and does not require STATE.
+
 Example snapshot commands in a verified Git worktree.
 
 ```powershell

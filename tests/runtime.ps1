@@ -58,6 +58,19 @@ try {
     $null = & "$scripts/session.ps1" bind -TaskId demo
     Invoke-RuntimeEvent $child PreCompact
     if (!(Test-Path -LiteralPath $runtimePath) -or (Test-Path -LiteralPath 'src/.doc-dev')) { throw 'Non-Git root missed' }
+    $env:CODEX_THREAD_ID = 'unrelated'
+    Set-Content -LiteralPath .doc-dev/sessions/unrelated.json -Value '{'
+    if (!(Invoke-RuntimeEvent $child SessionStart).Contains('TEST_BODY')) { throw 'Recovery used environment identity' }
+    Invoke-RuntimeEvent $child PreCompact
+    $env:CODEX_THREAD_ID = 'thread'
+    $held = Enter-DocTaskLock $root demo -ExistingOnly
+    try {
+        $message = Invoke-RuntimeEvent $child SessionStart
+        if ($message -notmatch 'recovery incomplete' -or $message.Contains('TEST_BODY') -or !(Test-Path $runtimePath)) {
+            throw 'Busy recovery consumed a record or resumed stale work'
+        }
+    } finally { Close-DocResource $held }
+    Remove-Item -LiteralPath .doc-dev/sessions/unrelated.json
     $null = & "$scripts/git.ps1" ensure -ProjectRoot $root
     Set-Content -LiteralPath test.log -Value 'first'
     Invoke-RuntimeEvent $child PreCompact
@@ -86,8 +99,8 @@ try {
     'PASS delayed cleanup preserves the next cycle'
 
     Invoke-RuntimeEvent $root PreCompact
-    $held = Take-DocHookSnapshot $root 'thread'
-    if (!$held -or (Take-DocHookSnapshot $root 'thread')) { throw 'Duplicate claim' }
+    $held = Receive-DocHookSnapshot $root 'thread'
+    if (!$held -or (Receive-DocHookSnapshot $root 'thread')) { throw 'Duplicate claim' }
     Add-Content -LiteralPath test.log -Value 'fourth'
     if ((Invoke-RuntimeEvent $root SessionStart).Contains($diff)) { throw 'Replayed interrupted claim' }
     Remove-DocHookClaim $held

@@ -81,7 +81,7 @@ $managementRoot = $workingRoot
 if (!$ProjectRoot -and $GitAction -ne 'commit') {
     if ($repoRoot) { $managementRoot = $repoRoot }
     else {
-        $found = Find-DocLocalRoot $workingRoot $TaskId
+        $found = Find-DocLocalRoot -Root $workingRoot -TaskId $TaskId -Thread $env:CODEX_THREAD_ID
         if ($found) { $managementRoot = $found }
     }
 }

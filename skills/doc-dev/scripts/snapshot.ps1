@@ -142,20 +142,20 @@ Assert-DocId $TaskId
 $workingRoot = (Get-Location).ProviderPath
 if ($Action -eq 'save') {
     if ($SnapshotId) { throw 'A new snapshot ID is assigned on save.' }
-    if ($env:CODEX_THREAD_ID) {
-        $binding = Get-DocBinding $workingRoot $env:CODEX_THREAD_ID
-        if ($binding -and $binding.taskId -cne $TaskId) {
-            throw 'Another task is bound. Verify the pause target before creating a snapshot.'
-        }
+    $statePath = Get-DocPath $workingRoot ".doc-dev/tasks/$TaskId/STATE.md"
+    if (!(Test-Path -LiteralPath $statePath -PathType Leaf)) {
+        throw 'Missing STATE. Save a checkpoint before creating a pause snapshot.'
     }
-    $guard = $null
+    $guard = Enter-DocTaskLock $workingRoot $TaskId -ExistingOnly
     try {
-        $statePath = Get-DocPath $workingRoot ".doc-dev/tasks/$TaskId/STATE.md"
-        if (Test-Path -LiteralPath $statePath) {
-            $guard = Enter-DocTaskLock $workingRoot $TaskId -ExistingOnly
-            if ((Get-DocState $workingRoot $TaskId).status -ceq 'completed') {
-                throw 'Completed tasks cannot save a pause snapshot.'
+        if ($env:CODEX_THREAD_ID) {
+            $binding = Get-DocBinding $workingRoot $env:CODEX_THREAD_ID
+            if ($binding -and $binding.taskId -cne $TaskId) {
+                throw 'Another task is bound. Verify the pause target before creating a snapshot.'
             }
+        }
+        if ((Get-DocState $workingRoot $TaskId).status -ceq 'completed') {
+            throw 'Completed tasks cannot save a pause snapshot.'
         }
         Save-DocSnapshot $workingRoot $TaskId $Path | ConvertTo-Json -Depth 5 -Compress
     } finally { Close-DocResource $guard }

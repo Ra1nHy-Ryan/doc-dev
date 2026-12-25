@@ -145,6 +145,7 @@ try {
     $draftBefore = (Get-FileHash -LiteralPath draft.txt).Hash
     $baseline = Get-DocGitHead $repo
     Assert-ProjectTest (!(Test-ProjectIgnored '.doc-dev/snapshots/task/example/manifest.json')) 'Fixture unexpectedly has root-level exclusion.'
+    $null = & "$scripts/state.ps1" save -TaskId task -Status active -Phase develop -ExpectedRevision 0 -Body fixture
     $snapshot = & $snapshotHelper save -TaskId task -Path @('deliver.txt') | ConvertFrom-Json
     Assert-ProjectTest ($snapshot -and (Test-ProjectIgnored '.doc-dev/snapshots/task/example/manifest.json')) 'Snapshot save did not establish root exclusion.'
     Assert-ProjectTest ((Get-DocGitHead $repo) -ceq $baseline) 'Snapshot changed HEAD.'

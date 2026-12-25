@@ -15,10 +15,10 @@ function Read-DocHookEvent([string]$Name) {
     } catch { return }
 }
 
-function Get-DocHookRoot([string]$Cwd) {
+function Get-DocHookRoot([string]$Cwd, [string]$Thread) {
     $gitRoot = Get-DocGitRoot $Cwd
     if ($gitRoot) { return $gitRoot }
-    $local = Find-DocLocalRoot $Cwd
+    $local = Find-DocLocalRoot -Root $Cwd -Thread $Thread
     if ($local) { return $local }
     return $Cwd
 }
@@ -57,7 +57,7 @@ function Get-DocHookWatches([string]$Root, [string]$StateText) {
 
 # Rename within the same directory before reading. Only the fixed name is eligible
 # for consumption. A failed or late cleanup can never touch the next fixed record.
-function Take-DocHookSnapshot([string]$Root, [string]$Thread) {
+function Receive-DocHookSnapshot([string]$Root, [string]$Thread) {
     Assert-DocId $Thread
     $path = Get-DocPath $Root ".doc-dev/runtime/$Thread.json"
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return }

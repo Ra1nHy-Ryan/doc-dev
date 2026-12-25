@@ -5,10 +5,24 @@ if (!$eventData -or $eventData['source'] -isnot [string] -or $eventData.source -
 
 $claim = $null
 try {
-    $root = Get-DocHookRoot $eventData.cwd
+    $root = Get-DocHookRoot -Cwd $eventData.cwd -Thread $eventData.session_id
     $binding = Get-DocBinding $root $eventData.session_id
     if (!$binding) { return }
-    $state = Get-DocState $root $binding.taskId
+    $claimFailed = $false
+    if ($eventData.source -ceq 'compact') {
+        $guard = Enter-DocTaskLock $root $binding.taskId -ExistingOnly
+        try {
+            $current = Get-DocBinding $root $eventData.session_id
+            if (!$current -or $current.taskId -cne $binding.taskId -or $current.createdAt -cne $binding.createdAt) {
+                throw 'Session changed before recovery.'
+            }
+            $state = Get-DocState $root $binding.taskId
+            if ($state.status -ceq 'active') {
+                try { $claim = Receive-DocHookSnapshot $root $eventData.session_id }
+                catch { $claimFailed = $true }
+            }
+        } finally { Close-DocResource $guard }
+    } else { $state = Get-DocState $root $binding.taskId }
     if ($state.status -cin 'paused','completed') { return }
 
     $next = if ($eventData.source -ceq 'compact' -and $state.status -ceq 'active') {
@@ -31,7 +45,7 @@ $next
     $runtime = $null
     if ($eventData.source -ceq 'compact' -and $state.status -ceq 'active') {
         try {
-            $claim = Take-DocHookSnapshot $root $eventData.session_id
+            if ($claimFailed) { throw 'Cannot claim runtime' }
             if ($claim) {
                 $runtime = Read-DocHookSnapshot $claim $root $binding
                 if ($runtime.revision -gt $state.revision) { throw 'Runtime ahead of STATE' }

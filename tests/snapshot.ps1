@@ -35,7 +35,7 @@ try {
     Assert-Test ($null -eq $found.root) 'Probe must leave a fresh directory without a repository.'
     Assert-Test ($null -eq (Get-DocHookHead $testRoot)) 'Hook probe must omit Git evidence outside a repository.'
     Assert-Test (!(Test-Path -LiteralPath '.git')) 'Probe must be read-only.'
-    Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('draft.txt') } 'require the project Git worktree'
+    Assert-Rejected { & $snapshotHelper save -TaskId demo -Path @('draft.txt') } 'Missing STATE'
     Assert-Test (!(Test-Path -LiteralPath '.git') -and !(Test-Path -LiteralPath '.doc-dev')) 'Non-Git snapshot refusal must leave the workspace unchanged.'
     $first = & $gitHelper ensure | ConvertFrom-Json
     Assert-Test ($first.root -eq $testRoot -and !$first.head) 'Ensure must initialize the intended worktree.'
@@ -83,6 +83,9 @@ try {
 
     Push-Location -LiteralPath (Join-Path $testRoot 'project')
     try {
+        foreach ($task in 'demo','capacity') {
+            $null = & "$skillScripts/state.ps1" save -TaskId $task -Status active -Phase develop -ExpectedRevision 0 -Body fixture
+        }
         $nested = & $gitHelper ensure | ConvertFrom-Json
         Assert-Test ($nested.root -eq $testRoot -and !(Test-Path -LiteralPath '.git')) 'A nested directory must reuse the existing worktree.'
         $fresh = & $gitHelper commit -Message 'Retry' -Path @('change.txt') | ConvertFrom-Json
@@ -115,7 +118,10 @@ try {
         $manifest = $manifestText | ConvertFrom-Json -AsHashtable
         $expectedFields = @('task','snapshot','head','patch','entries')
         Assert-Test ($manifest.Count -eq $expectedFields.Count -and !@($expectedFields | Where-Object { $_ -cnotin $manifest.Keys }).Count) 'Manifest must have exactly the current five fields.'
-        $result = & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId | ConvertFrom-Json
+        Rename-Item -LiteralPath .doc-dev/tasks/demo/STATE.md -NewName STATE.hidden
+        Assert-Rejected { & $snapshotHelper save -TaskId demo -Path change.txt } 'Missing STATE'
+        $result = & $snapshotHelper check -TaskId demo -SnapshotId $saved.snapshotId
+        Rename-Item -LiteralPath .doc-dev/tasks/demo/STATE.hidden -NewName STATE.md | ConvertFrom-Json
         Assert-Test ($result.baselineMatches -and @($result.files | Where-Object status -ne 'match').Count -eq 0) 'Saved snapshot must match unchanged files.'
         Assert-Test ((Invoke-DocGit $testRoot @('diff','--cached','--binary')).stdout -ceq $stagedBefore) 'Snapshot changed the real Git index.'
         Assert-Test ($saved.saved[3].source -eq 'ignored' -and $saved.saved[3].storage -eq 'copy') 'Handwritten ignored files must be copied.'
