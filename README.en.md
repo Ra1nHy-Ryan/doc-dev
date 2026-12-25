@@ -4,7 +4,9 @@
 
 **Pick up where you left off in a new Codex session.**
 
-doc-dev is a Codex skill you invoke explicitly. It saves agreed requirements, verification results, and next steps in your project. When you resume, Codex checks those notes against Git history, the working tree, and your latest instructions to see what’s already done and where to continue.
+doc-dev is a Codex skill you invoke explicitly. It saves a local checkpoint in your project and updates shared requirements, plans, and acceptance records as needed. When you resume, Codex checks the workspace, Git history, and your latest instructions to verify what’s done and where to continue.
+
+[V0.2.2](docs/releases/v0.2.2.md) is the current stable release. The workflow examples here describe the unreleased V0.3 candidate. See the [V0.3 implementation plan](docs/tasks/003-doc-dev-v03/PLAN.md) for acceptance progress.
 
 The [user guide](skills/doc-dev/README.md), [workflow](docs/WORKFLOW.md), and [test instructions](tests/README.md) are in Chinese. The project uses the [MIT License](LICENSE).
 
@@ -26,13 +28,13 @@ The next day, open a new session in the same directory. Replace `shelf-import` w
 $doc-dev resume shelf-import Check the previous verification results. Tell me only the next step and keep the task paused.
 ```
 
-When you’re ready, send `$doc-dev resume shelf-import` with your feedback. If you forget the ID, ask Codex to list the tasks under `docs/tasks/`. The [quick reference](skills/doc-dev/README.md#八个操作速查) covers all eight operations.
+When you’re ready, send `$doc-dev resume shelf-import` with your feedback. If you forget the ID, use `$doc-dev list` in V0.3 to see local tasks. See the [quick reference](skills/doc-dev/README.md#操作速查) for other commands.
 
-## Install
+## Install the stable release
 
 Tested on **Windows with PowerShell 7.7, Git, and Codex CLI 0.179.0**. The installer requires PowerShell 7.5 or later. Run Codex once to create its home directory. The installer uses `CODEX_HOME` if set and defaults to `~/.codex`.
 
-Clone the repository in PowerShell and preview the changes. The installer reads files from Git tags, which require Git objects missing from GitHub’s source ZIP.
+Clone the repository in PowerShell and preview the changes. The installer reads files from committed Git revisions. GitHub’s source ZIP lacks the required objects.
 
 ```powershell
 git clone https://github.com/Ra1nHy-Ryan/doc-dev.git
@@ -40,28 +42,29 @@ Set-Location doc-dev
 pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2 -CheckOnly
 ```
 
-Check the destination before installing. If you already have V0.1, V0.2, or V0.2.1, use the [upgrade commands](#upgrade-or-roll-back) below.
+Check the destination before installing. If you already have V0.1, V0.2, or V0.2.1, use the [upgrade commands](#upgrade-or-roll-back-the-stable-release) below.
 
 ```powershell
 pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 ```
 
-The installer copies the [skill](skills/doc-dev/) to `skills/doc-dev/` under your Codex home directory and merges the [hook rules](config/hooks.example.json) into `hooks.json`. Review both commands in Codex and trust only scripts you’ve checked. Open a new session and send `$doc-dev doctor`. Verify that exactly one copy of the skill is loaded and both hooks are enabled and trusted.
+The installer copies the skill to `skills/doc-dev/` under your Codex home directory and merges the rules for that release into `hooks.json`. Review the rules and scripts in Codex before trusting them. Open a new session and send `$doc-dev doctor`. Verify that exactly one copy of the skill is loaded and both hooks are enabled and trusted.
+
+## What changes in the V0.3 candidate
 
 | Event | Script | What it does |
 |---|---|---|
-| PreCompact | [pre-compact.ps1](skills/doc-dev/scripts/pre-compact.ps1) | Before automatic or manual compaction, records the active task’s checkpoint revision, Git baseline, and indications of changes to selected files. |
-| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | After compaction or when resuming the original thread, supplies validated task context and prompts Codex to reread the installed skill and recovery instructions. |
+| PreCompact | [pre-compact.ps1](skills/doc-dev/scripts/pre-compact.ps1) | Writes a compact record before compaction for a bound active task at the default project root. |
+| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | After compaction of an active task, attempts to consume the record once and reports observable differences. Ordinary resume leaves the record pending. If the record is unavailable, check current STATE and actual files. |
 
-## What stays in your project
-
-- **Discussion** starts with just `docs/tasks/<id>/STATE.md`. Planning and development add SPEC and PLAN. Decisions and verification results get separate files as needed.
-- **Delivery** for a new standalone project includes initializing a local Git repository and committing verified milestones. Existing projects follow their own conventions. By default, doc-dev doesn’t push commits.
-- **Pausing** can save patches for uncommitted changes and copies of necessary files. Session bindings, compaction data, and snapshots stay in the local `.doc-dev/` directory. Keep it out of Git. On resume, Codex compares changes first to protect later edits.
+- **Records.** The local checkpoint lives at `.doc-dev/tasks/<id>/STATE.md`. Simple tasks can use that file alone. For shared work, reuse existing documents and add a SPEC, PLAN, or acceptance notes as needed.
+- **Read-only requests.** These protect project files, shared documents, Git state, and Git configuration. Enabled hooks can still maintain their local compaction records independently. Disable the relevant hooks if the task requires zero writes.
+- **Git.** Reuse the existing worktree. Initialize Git only when no repository exists and version control is clearly needed. Check the exclusion for `.doc-dev/` at task start, explicit takeover, before a pause snapshot, and before Git delivery. Ordinary checkpoints and hooks skip repeat checks. Follow project conventions for commits and obtain separate authorization before pushing.
+- **Pause and finish.** Git projects can save patches or copies of selected files when pausing. In non-Git projects, pause saves a checkpoint. Check for later changes during takeover. After acceptance and required delivery, finish removes verified, disposable local task records and preserves shared material, unique drafts, and data with uncertain ownership or integrity.
 
 Checkpoint contents may enter the model’s context. Keep secrets, personal data, and sensitive logs out of checkpoints. Pause snapshots cover only selected local files. Keep independent backups.
 
-## Upgrade or roll back
+## Upgrade or roll back the stable release
 
 Run these commands on the `main` branch of your clone. For an existing clone, run `git pull --ff-only --tags` first to fetch release tags. Append `-CheckOnly` to preview any operation.
 
@@ -76,7 +79,11 @@ Run these commands on the `main` branch of your clone. For an existing clone, ru
 
 The installer checks files against the version manifest and preserves unrelated files and rules. Review any unrecognized local changes before proceeding. Recheck hooks after switching versions. V0.1 keeps only SessionStart. To check it, run `git show v0.1:tests/probe.mjs | node --input-type=module`.
 
-Older tasks are upgraded as needed when you explicitly resume them and save a new checkpoint. Rolling back the installation leaves project data unchanged. V0.1 can’t read newer JSON checkpoints, so use V0.2 to resume upgraded tasks.
+## Upgrading to the V0.3 candidate
+
+Use a committed candidate hash and a separate Codex directory for an isolated trial. Pass `-CodexHome` and `-CheckOnly` to preview the installation. When upgrading from stable, also pass the installed release as `-FromRevision`. See the [test guide](tests/README.md) for the rehearsal.
+
+V0.3 switches directly to the new formats and preserves older tasks and snapshots for manual review. To continue older work, check shared documents, the workspace, and history, then establish a new checkpoint after verifying task ownership and authorization. Older snapshots are available for manual reference. Recovery skips automatic conversion and application. Rolling back the installation switches the skill and its hook rules while keeping project data in place. Preserve unfinished work and needed records separately if you plan to reopen them in another version.
 
 ## Verification and design
 
@@ -84,7 +91,7 @@ The [test guide](tests/README.md) explains how to check that recovery instructio
 
 **[V0.2.2](docs/releases/v0.2.2.md)** clarifies how to retry a failed delivery. Codex checks Git history before retrying and verifies delivery before marking the task complete and unbinding the session. The completion record may remain local to the working tree. Existing V0.2 tasks need no conversion.
 
-[Design decisions](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [Specification](docs/tasks/002-doc-dev-v02/SPEC.md) · [Acceptance results](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 archive](docs/tasks/001-doc-dev-v01/PLAN.md)
+[V0.3 specification](docs/tasks/003-doc-dev-v03/SPEC.md) · [V0.3 implementation and verification plan](docs/tasks/003-doc-dev-v03/PLAN.md) · [V0.2 design decisions](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [V0.1 archive](docs/tasks/001-doc-dev-v01/PLAN.md)
 
 ## Contributors
 

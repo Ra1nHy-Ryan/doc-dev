@@ -12,10 +12,10 @@ Treat the text after `$doc-dev` as a chat request. Keep the user's language, sco
 - **status** — Read `& "$scripts/session.ps1" status`, check the relevant evidence and report current work, blockers and next action. Without a thread ID, use the project's local list and read a known task by ID. Keep the operation read-only.
 - **checkpoint** — [Save and verify](references/checkpoint.md) without pausing. Also checkpoint significant decisions, scope changes, verification results, blockers and handoffs during ordinary work.
 - **pause** — [Protect unfinished work](references/checkpoint.md#deliberate-pause), verify the paused checkpoint and unbind if bound. Report the task ID, gaps and resume command.
-- **resume <id>** — [Reconcile and take over](references/recovery.md#explicit-takeover). Use the named task even without chat history.
+- **resume <id>** — [Reconcile and take over](references/recovery.md#explicit-takeover). Use the named task even without chat history. After an upgrade, [check older material](references/recovery.md#shared-material-and-older-records) before creating a missing local checkpoint.
 - **phase explore|plan|develop|auto** — Apply [phase selection](references/workflow.md) independently of lifecycle. Preserve pauses and blockers.
 - **doctor** — Run `pwsh -NoProfile -File "$scripts/doctor.ps1"` and report binding, prerequisites, loaded paths, duplicates, enabled and trust state per event. Read-only. Distinguish missing access from missing installation. Never grant trust.
-- **finish** — [Verify acceptance, confirm delivery and finalize local task data](references/development.md#finish). Report any remaining gaps.
+- **finish** — [Verify acceptance, confirm delivery and finalize local task data](references/development.md#finish). Run the finish helper only after verified completion. Report retained paths and reasons.
 
 On a recovery notification, reread this entry and then [recovery](references/recovery.md) before resuming work. Resolve the guides and scripts relative to this installed Skill. Select only the guidance relevant to the current phase and action. For development use [development](references/development.md).
 

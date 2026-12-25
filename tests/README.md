@@ -16,9 +16,10 @@
 | `pwsh -NoProfile -File tests/finish.ps1` | Git 和非 Git 收尾、锁竞争、重开与改绑、解绑失败、运行记录替换、未知文件及中断重试 |
 | `pwsh -NoProfile -File tests/snapshot-cleanup.ps1` | 逐份核对副本、补丁和工作区，保留唯一草稿、损坏及未知内容，演练部分清理与失败重试 |
 | `pwsh -NoProfile -File tests/resources.ps1` | 在隔离目录注入部分写入、资源未取得、导出与清理双失败、Hook 发布失败和诊断进程关闭失败，验证首错及 JSON 输出 |
+| `pwsh -NoProfile -File tests/acceptance.ps1` | 同一模拟任务在无压缩、压缩记录损坏和新会话显式接手三条路径中走完暂停、验收、交付和清理，逐项比较提交历史、索引、工作区、文件哈希和验收结果 |
 | `node tests/lifecycle.mjs` | 在临时环境中显式调用 Skill，通过真实 CLI 和本地模拟 Responses 服务检查手动压缩、同轮自动压缩和进程重启，检查压缩消费及普通恢复保留记录。核对入口路径、文档与保存指令在 STATE 之前送达 |
 | `node --test tests/log-count/log-count.test.mjs` | 6 个示例回归用例 |
-| `pwsh -NoProfile -File tests/install.ps1` | 临时从 V0.1 和 V0.2 分别升至 HEAD 再回退，核对私改保护、用户信任提示、文件和 Hook 配置。可用 `-Revision v0.2.2` 指定版本 |
+| `pwsh -NoProfile -File tests/install.ps1` | 在临时 Codex Home 从 V0.1、V0.2、V0.2.2 分别升至候选提交再回退，核对预检、私改保护、信任配置、无关 Hook 和新旧项目记录。`-Revision` 默认为 HEAD |
 | `node tests/probe.mjs` | 调用候选 doctor 检测实际 Codex 加载路径、重复规则、启用和信任状态。需要访问本机状态库 |
 
 state.ps1 和 snapshot.ps1 可加 `-CheckJunction`，需要允许在临时目录创建 Windows 目录联接。生命周期测试锁定 CLI 版本，只在临时配置中设置测试信任。断言涵盖 PreCompact 记录写入和 SessionStart 上下文到达请求，线上模型的后续行为需要在实际任务中观察。
@@ -26,6 +27,12 @@ state.ps1 和 snapshot.ps1 可加 `-CheckJunction`，需要允许在临时目录
 全局探针在存在待审核规则时会返回退出码 1。先看 issues，分清配置错误、访问失败和缺少用户信任。不要为通过测试自动写入信任。
 
 [V0.1 示例交接演练](log-count/docs/tasks/log-count/RECOVERY.md)保留原始结果。请在独立副本重演，避免打开已归档任务。
+
+## V0.3 候选验收
+
+在带历史标签的干净本地副本运行上述套件。先核对 `git status --short`、`git rev-parse HEAD:skills/doc-dev` 和工具版本。安装与资源测试从 Git 读取文件，确保候选 Skill、配置和安装脚本均在该副本的 HEAD 中。不要在正式安装目录做升级演练。全局探针单独按需运行。
+
+三路径对照固定了作者和提交时间，比较时可以直接核对 Git 提交标识。用户确认由脚本按步骤提供。压缩分支人为破坏 runtime，确认恢复提示仍包含等待条件。生命周期套件另用真实 CLI 和模拟服务核对实际事件送达。两项都不评估线上模型是否能独立判断用户意图。
 
 ## 手动检查接手行为
 

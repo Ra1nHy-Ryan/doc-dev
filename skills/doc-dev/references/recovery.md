@@ -33,3 +33,5 @@ For a pause snapshot, run the [read-only check](checkpoint.md#deliberate-pause).
 ## Shared material and older records
 
 If there is no local checkpoint, verify the original directory, then inspect shared documents, actual files and history as needed. After confirming task ownership and authorization to continue, run start preparation without `-TaskId`, then save the first checkpoint with current evidence and effective constraints. Verify it before any binding. Preserve existing shared documents and old records. Current helpers accept the current local format. Report malformed data or a missing reference before relying on it.
+
+Installation and rollback leave project records unchanged. Never pass an older snapshot to the current restore procedure or infer that rollback restored project data. Preserve older material separately, identify unique drafts and verify the original files before resuming. Do not overwrite a conflicting local record or run a bulk conversion.

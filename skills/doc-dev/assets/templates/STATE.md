@@ -12,4 +12,6 @@
 
 Paper Shelf is an offline catalog. CSV import is agreed. No implementation yet.
 
-Next, decide how to handle duplicate ISBNs and preserve existing notes.
+Keep existing notes intact. Stay in discussion until the user approves implementation.
+
+Next, compare duplicate ISBN options and ask which behavior to use.

@@ -4,7 +4,9 @@
 
 **让 Codex 换个会话，也能接着上次的进度开发。**
 
-doc-dev 是一个显式调用的 Codex Skill。它把已确认的需求、验证结果和下一步写进项目目录。恢复时，Codex 会对照 Git、工作区和最新指令，先弄清楚上次停在哪里、哪些事情已经做过，再继续工作。
+doc-dev 是一个显式调用的 Codex Skill。它在项目中保存本地检查点，并按需同步共享的需求、计划和验收资料。恢复时，Codex 对照工作区、Git 和最新指令，核实已完成的工作和下一步。
+
+当前稳定版为 [V0.2.2](docs/releases/v0.2.2.md)。本页的流程示例面向尚未发布的 V0.3 候选版，验收进度见 [V0.3 实施计划](docs/tasks/003-doc-dev-v03/PLAN.md)。
 
 [使用说明](skills/doc-dev/README.md) · [完整流程](docs/WORKFLOW.md) · [测试与复现](tests/README.md) · [MIT](LICENSE)
 
@@ -26,13 +28,13 @@ $doc-dev pause
 $doc-dev resume shelf-import 先核对上次的验证结果，只告诉我下一步，保持暂停。
 ```
 
-确认后再发 `$doc-dev resume shelf-import`，附上试用反馈即可。忘记任务 ID 时，可以让 Codex 列出 `docs/tasks/` 下的任务。想了解全部八个操作，请看[中文速查表](skills/doc-dev/README.md#八个操作速查)。
+确认后再发 `$doc-dev resume shelf-import`，附上试用反馈即可。忘记任务 ID 时，用 V0.3 的 `$doc-dev list` 查看本地任务。其他命令见[操作速查](skills/doc-dev/README.md#操作速查)。
 
-## 安装
+## 安装稳定版
 
 已在 **Windows、PowerShell 7.7、Git 和 Codex CLI 0.179.0** 上验证。安装脚本需要 PowerShell 7.5 或更高版本。请先运行一次 Codex，确认用户目录已建立。安装器默认读取 `CODEX_HOME`，未设置时使用 `~/.codex`。
 
-从 PowerShell 克隆仓库并预检。安装器从 Git 标签读取文件，GitHub 的源码 ZIP 不含这些对象。
+从 PowerShell 克隆仓库并预检。安装器按已提交的 Git 修订读取文件，GitHub 的源码 ZIP 缺少所需对象。
 
 ```powershell
 git clone https://github.com/Ra1nHy-Ryan/doc-dev.git
@@ -46,22 +48,23 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2 -CheckOnly
 pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 ```
 
-安装器会将 [Skill](skills/doc-dev/) 放到用户目录的 `skills/doc-dev/`，并把 [Hook 规则](config/hooks.example.json) 合并到 `hooks.json`。在 Codex 中审核下面的命令，只信任已确认的脚本。打开新会话，发送 `$doc-dev doctor`，确认只加载一个 Skill、两条规则均已启用且受信任。
+安装器会将 Skill 放到用户目录的 `skills/doc-dev/`，并把对应版本的 Hook 规则合并到 `hooks.json`。在 Codex 中核对规则和脚本后再授予信任。打开新会话，发送 `$doc-dev doctor`，确认只加载一个 Skill、两条规则均已启用且受信任。
+
+## V0.3 候选版行为
 
 | 事件 | 脚本 | 何时运行 |
 |---|---|---|
-| PreCompact | [pre-compact.ps1](skills/doc-dev/scripts/pre-compact.ps1) | 自动或手动压缩前，为当前活动任务记录检查点修订号、Git 基线和指定文件的变化线索 |
-| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | 压缩后或原线程恢复时，提示重读安装版 Skill 和恢复指引，提供经过校验的任务上下文 |
+| PreCompact | [pre-compact.ps1](skills/doc-dev/scripts/pre-compact.ps1) | 压缩前为默认项目根中已绑定的活动任务保存轻量记录 |
+| SessionStart | [restore-context.ps1](skills/doc-dev/scripts/restore-context.ps1) | 活动任务压缩后尝试一次性读取记录并提示核对差异。普通恢复保留待消费记录。记录不可用时核对当前 STATE 和实际文件 |
 
-## 项目里会留下什么
-
-- **讨论时**只需 `docs/tasks/<id>/STATE.md`。规划和开发时增加 SPEC 和 PLAN。决策和验证记录按需拆分。
-- **交付时**独立新项目会初始化本地 Git 仓库，按已通过验证的里程碑提交。已有项目遵循原约定，默认不推送。
-- **暂停时**按需保留未提交的补丁和必要文件。会话绑定、压缩现场和快照放在本机 `.doc-dev/`，应排除在 Git 之外。恢复前先比较差异，保护后来编辑的文件。
+- **记录**　`.doc-dev/tasks/<id>/STATE.md` 保存本地检查点。简单任务可只维护这一份，正式开发优先复用现有资料，按需添加 SPEC、PLAN 和验收记录。
+- **只读**　保护项目文件、共享文档以及 Git 状态和配置。已启用的 Hook 仍可能独立维护本地压缩记录。若要求完全不落盘，需同时停用相关 Hook。
+- **Git**　复用现有工作树，无仓库且明确需要版本管理时才按约定初始化。启动、显式接手、创建暂停快照和 Git 交付前检查 `.doc-dev/` 的排除情况。日常保存与 Hook 不重复检查。默认提交遵循项目约定，推送需另有授权。
+- **暂停与完成**　Git 项目可按需保存选定文件的补丁或副本，非 Git 项目仅保存检查点。接手前核对后来发生的变化。验收和约定的交付完成后，自动清理本任务已核实可删除的本地记录，保留共享资料、唯一草稿及损坏或归属不明的数据。
 
 检查点内容可能进入模型上下文。不要写入密钥、私人数据或敏感日志。暂停快照只保护选中的本地文件，无法替代独立备份。
 
-## 升级与回滚
+## 稳定版升级与回滚
 
 在克隆仓库的 `main` 分支执行以下命令。已有克隆先运行 `git pull --ff-only --tags` 获取发布标签。每次操作都可以先加 `-CheckOnly` 查看变更。
 
@@ -76,7 +79,11 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 
 安装器按版本清单核对文件，保留无关文件和规则。遇到未识别的本机修改时先核对差异。切换版本后重新检查 Hook。V0.1 只保留 SessionStart，可用 `git show v0.1:tests/probe.mjs | node --input-type=module` 检查。
 
-旧任务在明确接手并保存新检查点时按需升级。回滚安装不会回退项目数据。V0.1 无法解析新版 JSON 检查点，已升级的任务建议继续用 V0.2 接手。
+## V0.3 候选版升级说明
+
+隔离试用使用已提交的候选哈希和单独的 Codex 目录。预检时提供 `-CodexHome` 和 `-CheckOnly`，从稳定版升级时还需传入实际已安装版本作为 `-FromRevision`。具体演练见[测试与复现](tests/README.md)。
+
+V0.3 直接启用新格式，旧任务和旧快照原样保留供人工核对。需要继续旧工作时，核对共享文档、工作区和历史，确认归属及授权后建立新检查点。旧快照仅供人工查证，恢复流程不会自动应用，也不会自动转换。安装回退只切换 Skill 和相应 Hook 规则，项目数据保持原样。若还需使用另一版本读取其原格式，先手动保全未完成的工作及必要资料。
 
 ## 验证与设计
 
@@ -84,7 +91,7 @@ pwsh -NoProfile -File tools/install.ps1 -Revision v0.2.2
 
 **[V0.2.2](docs/releases/v0.2.2.md)** 明确了最终提交失败后的处理顺序。重试时先核对 Git 历史，确认交付后再标记完成并解绑。完成记录可能只保存在本地工作区。已有 V0.2 任务无需转换。
 
-[设计决定](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [开发规格](docs/tasks/002-doc-dev-v02/SPEC.md) · [验收记录](docs/tasks/002-doc-dev-v02/PLAN.md) · [V0.1 归档](docs/tasks/001-doc-dev-v01/PLAN.md)
+[V0.3 开发规格](docs/tasks/003-doc-dev-v03/SPEC.md) · [V0.3 实施与验证计划](docs/tasks/003-doc-dev-v03/PLAN.md) · [V0.2 设计决定](docs/tasks/002-doc-dev-v02/DECISIONS.md) · [V0.1 归档](docs/tasks/001-doc-dev-v01/PLAN.md)
 
 ## 作者与协作
 
