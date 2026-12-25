@@ -290,6 +290,9 @@ shell_snapshot = false
     const assertRuntime = async (threadId, trigger) => {
       const raw = await readFile(runtimeFile(threadId), 'utf8');
       const record = JSON.parse(raw);
+      assert.deepEqual(Object.keys(record).sort(), [
+        'cwd', 'files', 'head', 'revision', 'stateHash', 'task', 'thread', 'trigger',
+      ]);
       assert.equal(record.trigger, trigger);
       assert.equal(record.thread, threadId);
       assert.equal(record.task, 'test');
@@ -297,7 +300,10 @@ shell_snapshot = false
       assert.ok(record.files['verification.log'].length > 0);
       assert.ok(!raw.includes('CHECKPOINT_BODY'));
       assert.ok(!raw.includes('LOG_BODY_NOT_FOR_INJECTION'));
+      return raw;
     };
+    const assertRuntimeConsumed = (threadId) =>
+      assert.rejects(access(runtimeFile(threadId)), { code: 'ENOENT' });
 
     const seed = async (label) => {
       const { thread } = await app.request('thread/start', { cwd });
@@ -340,8 +346,9 @@ shell_snapshot = false
     mock.expected.push({ label: 'after manual compact', output: 'Manual continuation.' });
     await startTurn(app, threadId, 'Continue after the checkpoint.');
     const recovered = assertRecovery(mock.requests.at(-1).request, 'compact', skillPath);
-    assert.ok(recovered.includes('Watched files changed during compaction: verification.log'));
-    console.log('PASS manual compact: next turn request contains doc-dev developer context');
+    assert.ok(recovered.includes('Watched files differ from saved checkpoint: verification.log'));
+    await assertRuntimeConsumed(threadId);
+    console.log('PASS manual compact: next turn reports the observed difference and consumes the record');
 
     threadId = await seed('auto seed');
     mock.expected.push(
@@ -360,9 +367,17 @@ shell_snapshot = false
     assert.ok(modelMessages(trigger).every((message) => !message.text.includes(marker)));
     assert.ok(modelMessages(summary).some((message) => message.text.includes(compactPrompt)));
     assertRecovery(continuation, 'compact', skillPath);
-    console.log('PASS automatic compact: same turn continuation contains doc-dev developer context');
+    await assertRuntimeConsumed(threadId);
+    console.log('PASS automatic compact: same-turn continuation receives recovery context and consumes the record');
 
     threadId = await seed('resume seed');
+    run('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-File', join(scripts, 'pre-compact.ps1'),
+    ], { ...options, input: JSON.stringify({
+      cwd, session_id: threadId, hook_event_name: 'PreCompact', trigger: 'manual',
+    }) });
+    const pending = await assertRuntime(threadId, 'manual');
+    await writeFile(log, 'LOG_BODY_NOT_FOR_INJECTION: changed before restart');
     assert.equal(await app.close(), 0, 'Initial app server failed to shut down cleanly');
     app = new AppServer(options);
     await app.initialize();
@@ -370,8 +385,10 @@ shell_snapshot = false
     assert.equal(thread.id, threadId);
     mock.expected.push({ label: 'after resume', output: 'Resumed reply.' });
     await startTurn(app, threadId, 'Continue after reopening.');
-    assertRecovery(mock.requests.at(-1).request, 'resume', skillPath);
-    console.log('PASS resume: first request after app-server restart contains doc-dev developer context');
+    const resumed = assertRecovery(mock.requests.at(-1).request, 'resume', skillPath);
+    assert.ok(!resumed.includes('Watched files differ from saved checkpoint: verification.log'));
+    assert.equal(await readFile(runtimeFile(threadId), 'utf8'), pending);
+    console.log('PASS resume: first request after restart receives recovery context and leaves the pending record intact');
 
     assert.equal(await app.close(), 0, 'Resumed app server failed to shut down cleanly');
     assert.deepEqual(mock.expected, []);

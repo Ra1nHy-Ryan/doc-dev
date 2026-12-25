@@ -1,10 +1,11 @@
 . "$PSScriptRoot/hook-common.ps1"
 
 $eventData = Read-DocHookEvent 'SessionStart'
-if (!$eventData -or $eventData.source -cnotin 'compact','resume') { return }
+if (!$eventData -or $eventData['source'] -isnot [string] -or $eventData.source -cnotin 'compact','resume') { return }
 
+$claim = $null
 try {
-    $root = $eventData.cwd
+    $root = Get-DocHookRoot $eventData.cwd
     $binding = Get-DocBinding $root $eventData.session_id
     if (!$binding) { return }
     $state = Get-DocState $root $binding.taskId
@@ -28,25 +29,31 @@ $next
 "@
     $message += "`nSTATE revision $($state.revision). Phase: $($state.phase). Status: $($state.status)."
     $runtime = $null
-    if ($eventData.source -ceq 'compact') {
+    if ($eventData.source -ceq 'compact' -and $state.status -ceq 'active') {
         try {
-            $runtime = Read-DocHookSnapshot $root $eventData.session_id $binding.taskId
+            $claim = Take-DocHookSnapshot $root $eventData.session_id
+            if ($claim) {
+                $runtime = Read-DocHookSnapshot $claim $root $binding
+                if ($runtime.revision -gt $state.revision) { throw 'Runtime ahead of STATE' }
+            }
         } catch {
+            $runtime = $null
             $message += "`nPre-compaction record unavailable or invalid. Verify the workspace directly."
         }
     }
     if ($runtime -and $state.contentHash -cne $runtime.stateHash) {
-        $message += "`nSTATE differs from the pre-compaction record (revision $($runtime.revision))."
+        $message += "`nSTATE differs from the saved checkpoint (revision $($runtime.revision))."
     }
-    if ($runtime -and $runtime.head -and (Get-DocHookHead $root) -cne $runtime.head) {
-        $message += "`nGit HEAD differs from the pre-compaction record or could not be read."
+    if ($runtime -and $runtime.head) {
+        $head = Get-DocHookHead $root
+        if ($head -and $head -cne $runtime.head) { $message += "`nGit HEAD differs from the saved checkpoint." }
     }
 
-    $files = Get-DocHookWatches $root $state.body
+    $files = if ($state.status -ceq 'active') { Get-DocHookWatches $root $state.body } else { @{} }
     $updated = [DateTimeOffset]::Parse($state.updated, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime.Ticks
     $newer = @()
     $changed = @()
-    foreach ($path in $files.Keys) {
+    foreach ($path in $files.get_Keys()) {
         $current = $files[$path]
         if ($current -and $current.changed -gt $updated) { $newer += $path }
         if ($runtime -and $runtime.files.Contains($path)) {
@@ -62,19 +69,23 @@ $next
         if ($newer.Count -gt 1) { $message += " (+$($newer.Count - 1); see Watch entries)" }
     }
     if ($changed.Count) {
-        $message += "`nWatched files changed during compaction: $($changed[0])"
+        $message += "`nWatched files differ from saved checkpoint: $($changed[0])"
         if ($changed.Count -gt 1) { $message += " (+$($changed.Count - 1); see Watch entries)" }
     }
 
     # Encode the Markdown as one data string so its delimiters cannot close the quoted block.
     $stateData = ConvertTo-Json -InputObject $state.body -Compress
     $candidate = "$message`nSTATE_DATA_JSON: $stateData"
-    if ([Text.Encoding]::UTF8.GetByteCount($candidate) -le 3200) {
+    if ($state.status -ceq 'blocked') {
+        $message += "`nCheck the blocker in STATE.md before doing any further work."
+    } elseif ([Text.Encoding]::UTF8.GetByteCount($candidate) -le 3200) {
         $message = $candidate
     } else {
         $message += "`nSTATE exceeds the injection budget. Read STATE.md locally."
     }
 } catch {
     $message = '[doc-dev: recovery incomplete] Inspect the local session binding and required task documents. Verify the task scope before continuing.'
+} finally {
+    Remove-DocHookClaim $claim
 }
 @{hookSpecificOutput=@{hookEventName='SessionStart';additionalContext=$message}} | ConvertTo-Json -Compress

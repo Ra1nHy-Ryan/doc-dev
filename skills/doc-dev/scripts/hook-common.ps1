@@ -1,7 +1,7 @@
 . "$PSScriptRoot/git-common.ps1"
 
-[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+if ([Console]::InputEncoding.CodePage -ne 65001) { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) }
+if ([Console]::OutputEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 
 function Read-DocHookEvent([string]$Name) {
     try {
@@ -14,6 +14,14 @@ function Read-DocHookEvent([string]$Name) {
         if (!(Test-Path -LiteralPath $data.cwd -PathType Container)) { return }
         return $data
     } catch { return }
+}
+
+function Get-DocHookRoot([string]$Cwd) {
+    $gitRoot = Get-DocGitRoot $Cwd
+    if ($gitRoot) { return $gitRoot }
+    $local = Find-DocLocalRoot $Cwd
+    if ($local) { return $local }
+    return $Cwd
 }
 
 function Get-DocHookHead([string]$Root) {
@@ -43,17 +51,55 @@ function Get-DocHookWatches([string]$Root, [string]$StateText) {
                 }
             }
         } catch { continue }
-        if ($found.Count -ge 8) { break }
+        if ($found.get_Count() -ge 8) { break }
     }
     return ,$found
 }
 
-function Read-DocHookSnapshot([string]$Root, [string]$Thread, [string]$Task) {
+# Rename within the same directory before reading. Only the fixed name is eligible
+# for consumption. A failed or late cleanup can never touch the next fixed record.
+function Take-DocHookSnapshot([string]$Root, [string]$Thread) {
+    Assert-DocId $Thread
     $path = Get-DocPath $Root ".doc-dev/runtime/$Thread.json"
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return }
-    $record = (Read-DocFile $path 8192).text | ConvertFrom-Json -AsHashtable
-    if ($record -isnot [System.Collections.IDictionary] -or $record.Count -ne 9 -or
-        $record.schema -isnot [long] -or $record.schema -ne 1 -or
+    $claim = "$path.$([guid]::NewGuid()).claimed"
+    try { [IO.File]::Move($path, $claim) }
+    catch [IO.FileNotFoundException] { return }
+    return $claim
+}
+
+function Remove-DocHookClaim([string]$Claim) {
+    if (!$Claim) { return }
+    try { Remove-Item -LiteralPath $Claim -ErrorAction Stop }
+    catch { [Console]::Error.WriteLine('doc-dev: could not delete retired runtime data.') }
+}
+
+function Read-DocHookSnapshot([string]$Path, [string]$Root, $Binding) {
+    $thread = $Binding.sessionId
+    $task = $Binding.taskId
+    # Reject evidence predating this binding, including rebinding to the same task.
+    # A newer timestamp alone cannot identify a particular compaction.
+    $created = [DateTimeOffset]::Parse($Binding.createdAt, [Globalization.CultureInfo]::InvariantCulture)
+    if ([IO.File]::GetLastWriteTimeUtc($Path) -lt $created.UtcDateTime) { throw 'Runtime predates binding' }
+    $json = (Read-DocFile $path 8192).text
+    $doc = [Text.Json.JsonDocument]::Parse($json)
+    try {
+        $keys = @('cwd','thread','task','trigger','revision','stateHash','head','files')
+        foreach ($field in $doc.RootElement.EnumerateObject()) {
+            if ($field.Name -cnotin $keys) { throw 'Unexpected or duplicate runtime key' }
+            $keys = @($keys -cne $field.Name)
+        }
+        if ($keys.Count) { throw 'Missing runtime key' }
+        # ConvertFrom-Json would silently keep the last duplicate property.
+        $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($watch in $doc.RootElement.GetProperty('files').EnumerateObject()) {
+            if (!$names.Add($watch.Name)) { throw 'Duplicate watch entry' }
+            if ($watch.Value.ValueKind -eq 'Null') { continue }
+            if (@($watch.Value.EnumerateObject()).Count -ne 2) { throw 'Invalid watch entry' }
+        }
+    } finally { $doc.Dispose() }
+    $record = $json | ConvertFrom-Json -AsHashtable -Depth 5
+    if ($record -isnot [System.Collections.IDictionary] -or $record.Count -ne 8 -or
         $record.cwd -isnot [string] -or $record.thread -isnot [string] -or $record.task -isnot [string] -or
         $record.cwd -cne $Root -or $record.thread -cne $Thread -or $record.task -cne $Task -or
         $record.trigger -isnot [string] -or $record.trigger -cnotin 'manual','auto' -or
@@ -61,10 +107,10 @@ function Read-DocHookSnapshot([string]$Root, [string]$Thread, [string]$Task) {
         $record.stateHash -isnot [string] -or $record.stateHash -cnotmatch '\A[0-9A-F]{64}\z' -or
         ($null -ne $record.head -and
             ($record.head -isnot [string] -or $record.head -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64}|unborn)\z')) -or
-        $record.files -isnot [System.Collections.IDictionary] -or $record.files.Count -gt 8) {
+        $record.files -isnot [System.Collections.IDictionary] -or $record.files.get_Count() -gt 8) {
         throw 'Invalid doc-dev runtime record'
     }
-    foreach ($file in $record.files.Values) {
+    foreach ($file in $record.files.get_Values()) {
         if ($null -eq $file) { continue }
         if ($file -isnot [System.Collections.IDictionary] -or $file.Count -ne 2 -or
             $file.length -isnot [long] -or $file.length -lt 0 -or

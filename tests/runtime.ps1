@@ -1,0 +1,120 @@
+# Exercise the real hooks with a controlled stdin and cleanup faults.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$scripts = (Resolve-Path -LiteralPath "$PSScriptRoot/../skills/doc-dev/scripts").ProviderPath
+. "$scripts/hook-common.ps1"
+
+function Invoke-RuntimeEvent([string]$Directory, [string]$Event, [string]$Fault = '') {
+    $inputEvent = @{ cwd=$Directory; session_id='thread'; hook_event_name=$Event }
+    if ($Event -eq 'PreCompact') {
+        $inputEvent.trigger = 'manual'
+        $hook = 'pre-compact.ps1'
+    } else {
+        $inputEvent.source = 'compact'
+        $hook = 'restore-context.ps1'
+    }
+    # Limit the fault to the retirement step, in this call's scope.
+    if ($Fault) {
+        function Remove-Item([string]$LiteralPath, $ErrorAction) {
+            if (!$LiteralPath.EndsWith('.claimed')) { throw 'Attempt to delete an unclaimed file' }
+            if ($Fault -eq 'denied') { throw 'Simulated deletion failure' }
+            if ($Fault -eq 'late') {
+                [IO.File]::WriteAllText($runtimePath, $nextRecord)
+                Microsoft.PowerShell.Management\Remove-Item -LiteralPath $LiteralPath -ErrorAction Stop
+            }
+        }
+    }
+    $reader = [IO.StringReader]::new(($inputEvent | ConvertTo-Json -Compress))
+    $savedInput = [Console]::In
+    $savedError = [Console]::Error
+    $diagnostic = [IO.StringWriter]::new()
+    try {
+        [Console]::SetIn($reader)
+        [Console]::SetError($diagnostic)
+        $output = & "$scripts/$hook"
+        if ($Fault -eq 'denied' -and !$diagnostic.ToString().Contains('could not delete')) {
+            throw 'Deletion failure went unreported'
+        }
+        if ($Fault -ne 'denied' -and $diagnostic.ToString()) { throw $diagnostic.ToString() }
+        if ($output) { return ($output | ConvertFrom-Json).hookSpecificOutput.additionalContext }
+    } finally {
+        [Console]::SetIn($savedInput)
+        [Console]::SetError($savedError)
+        $reader.Dispose()
+        $diagnostic.Dispose()
+    }
+}
+
+$original = $env:CODEX_THREAD_ID
+$fixture = [IO.Directory]::CreateTempSubdirectory('doc-dev-runtime-')
+$root = $fixture.FullName
+$child = $fixture.CreateSubdirectory('src').FullName
+$runtimePath = Join-Path $root '.doc-dev/runtime/thread.json'
+$diff = 'Watched files differ from saved checkpoint: test.log'
+Push-Location -LiteralPath $root
+try {
+    $env:CODEX_THREAD_ID = 'thread'
+    $null = & "$scripts/state.ps1" save -TaskId demo -Status active -Phase develop -ExpectedRevision 0 -Body "TEST_BODY`n- Watch: test.log"
+    $null = & "$scripts/session.ps1" bind -TaskId demo
+    Invoke-RuntimeEvent $child PreCompact
+    if (!(Test-Path -LiteralPath $runtimePath) -or (Test-Path -LiteralPath 'src/.doc-dev')) { throw 'Non-Git root missed' }
+    $null = & "$scripts/git.ps1" ensure -ProjectRoot $root
+    Set-Content -LiteralPath test.log -Value 'first'
+    Invoke-RuntimeEvent $child PreCompact
+    $prior = Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json -AsHashtable
+    if ($prior.cwd -cne (Get-DocGitRoot $root) -or !$prior.files['test.log']) { throw 'Git root or relative Watch missed' }
+    if (Invoke-RuntimeEvent $root SessionStart | Select-String -SimpleMatch $diff) { throw 'Previous cycle survived invalidation' }
+    'PASS default roots, cross-directory Watch and interrupted cycle replacement'
+
+    Invoke-RuntimeEvent $root PreCompact
+    Add-Content -LiteralPath test.log -Value 'second'
+    $message = Invoke-RuntimeEvent $child SessionStart denied
+    if (!$message.Contains($diff) -or !$message.Contains('TEST_BODY')) { throw 'Cleanup failure masked recovery' }
+    $claims = @(Get-ChildItem -LiteralPath .doc-dev/runtime -Filter '*.claimed' -File)
+    if ($claims.Count -ne 1 -or (Test-Path -LiteralPath $runtimePath)) { throw 'Failed cleanup left a reusable record' }
+    if ((Invoke-RuntimeEvent $child SessionStart).Contains($diff)) { throw 'Replayed a claimed record' }
+    'PASS failed delete leaves isolated evidence, preserves hint and prevents replay'
+
+    Invoke-RuntimeEvent $root PreCompact
+    $next = Get-Content -LiteralPath $runtimePath -Raw | ConvertFrom-Json -AsHashtable
+    $next.trigger = 'auto'
+    $nextRecord = $next | ConvertTo-Json -Depth 5 -Compress
+    $null = Invoke-RuntimeEvent $root SessionStart late
+    if ([IO.File]::ReadAllText($runtimePath) -cne $nextRecord) { throw 'Late cleanup lost the next record' }
+    Add-Content -LiteralPath test.log -Value 'third'
+    if (!(Invoke-RuntimeEvent $root SessionStart).Contains($diff)) { throw 'Next record was not usable' }
+    'PASS delayed cleanup preserves the next cycle'
+
+    Invoke-RuntimeEvent $root PreCompact
+    $held = Take-DocHookSnapshot $root 'thread'
+    if (!$held -or (Take-DocHookSnapshot $root 'thread')) { throw 'Duplicate claim' }
+    Add-Content -LiteralPath test.log -Value 'fourth'
+    if ((Invoke-RuntimeEvent $root SessionStart).Contains($diff)) { throw 'Replayed interrupted claim' }
+    Remove-DocHookClaim $held
+    foreach ($invalid in @(
+        $nextRecord.Replace('"thread":"thread"', '"thread":"other"')
+        $nextRecord.Replace('"task":"demo"', '"task":"demo","task":"demo"')
+        $nextRecord.Replace('"task":"demo"', '"task":"other"')
+        $nextRecord.Replace('"revision":1', '"revision":20')
+        $nextRecord.Replace('"trigger":"auto"', '"schema":1,"trigger":"auto"')
+        $nextRecord.Replace('"test.log":', '"test.log":null,"test.log":')
+        $nextRecord.Replace('"length":', '"length":0,"length":')
+        ('x' * 8193)
+    )) {
+        if ($invalid -ceq $nextRecord) { throw 'Fixture did not change' }
+        [IO.File]::WriteAllText($runtimePath, $invalid)
+        $message = Invoke-RuntimeEvent $root SessionStart
+        if (!$message.Contains('TEST_BODY') -or $message.Contains($diff) -or (Test-Path -LiteralPath $runtimePath)) {
+            throw 'Invalid data caused a comparison or lost the current checkpoint'
+        }
+    }
+    'PASS interrupted claim, duplicate consumption, wrong owner, damaged and oversized data'
+} finally {
+    Pop-Location
+    $env:CODEX_THREAD_ID = $original
+    $actual = Get-Item -LiteralPath $root -Force
+    if ($actual.FullName -ne $root -or $actual.Name -notlike 'doc-dev-runtime-*' -or
+        $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
+        ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected runtime fixture location' }
+    Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+}

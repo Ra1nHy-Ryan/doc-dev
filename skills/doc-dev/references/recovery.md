@@ -12,6 +12,12 @@ After a compact or resume notification, start with the installed [Skill entry](.
 - Before writing task documents in any phase, read [documentation](documentation.md). For STATE, including pause and finish, read [checkpoint](checkpoint.md) and use [state.ps1](../scripts/state.ps1) with `save`, the expected revision and the expected content hash. Never bypass the helper on failure.
 - When checking results use [verification](development.md#verification). When closing a task use [finish](development.md#finish).
 
+## Interpret automatic recovery
+
+For an active task, PreCompact saves a local comparison record under `.doc-dev/runtime/` at the default project root. A compact notification claims the record once before comparison. Cleanup targets only that copy. Never reuse a leftover claimed file. Ordinary resume leaves the pending record in place. For a blocked task, check the blocker first. Paused and completed tasks receive no automatic continuation.
+
+A difference in STATE, Git HEAD or watched file metadata describes two observations. The record cannot prove which compact event produced it or when the change occurred. If a record is missing, damaged or cannot be claimed, use current STATE and workspace evidence directly. Silence does not establish that the workspace is unchanged.
+
 ## Reconcile the workspace
 
 Compare actual files, local drafts, pending operations and recent verification evidence. Use current results to decide whether a recorded operation needs attention. In Git, check the current branch, HEAD, history and staged, unstaged and untracked changes. A different branch may already contain equivalent work. Continue from verified results within the authorized scope. If required files are missing or divergent, locate the earlier work and report the gap. Leave branch changes, restoration and repeated implementation to a separate authorized decision. Outside Git, use project files, drafts and verification records as evidence.
