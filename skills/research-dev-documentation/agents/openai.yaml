@@ -1,0 +1,7 @@
+interface:
+  display_name: "R&D Documentation"
+  short_description: "Document research evidence, decisions and development plans"
+  default_prompt: "Use $research-dev-documentation to turn our results into a concise research note with evidence and open questions."
+
+policy:
+  allow_implicit_invocation: true

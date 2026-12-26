@@ -1,9 +1,9 @@
 ---
-name: research-and-development-documentation
+name: research-dev-documentation
 description: Create, maintain or use research and development records when a question, method, finding, requirement, decision or handoff matters beyond the current conversation. Use for study notes, evidence synthesis, experiment records, project plans and resuming documented work. Skip routine answers and edits with no lasting documentation need.
 ---
 
-# Research and Development Documentation
+# R&D Documentation
 
 Ask what a future reader would have trouble reconstructing without this conversation. Preserve the smallest useful answer in the user's language and existing format. An annotated paragraph, a notebook cell or a link to primary evidence may suffice.
 
