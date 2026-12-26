@@ -1,6 +1,0 @@
-interface:
-  display_name: "Doc Dev"
-  short_description: "Develop from specs with recoverable task checkpoints"
-  default_prompt: "Use $doc-dev start to plan and implement a documented task."
-policy:
-  allow_implicit_invocation: false
